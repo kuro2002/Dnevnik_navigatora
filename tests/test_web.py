@@ -551,3 +551,12 @@ def test_voice_note_waits_for_pc_and_rejects_bad_input(client, monkeypatch):
     doc = client.post(f"/sessions/{sid}/voice", data={"field": "reflection"},
                       files={"audio": ("a.docx", b"PK", "application/octet-stream")})
     assert doc.status_code == 400
+
+
+def test_session_page_loads_voice_script_once(client):
+    cid = make_client(client)
+    sid = make_session(client, cid)
+    page = client.get(f"/sessions/{sid}").text
+    assert page.count("/static/voice.js") == 1
+    title = page.split("<title>", 1)[1].split("</title>", 1)[0]
+    assert "<script" not in title and "К-014" in title

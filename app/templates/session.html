@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import opt, status_pill, session_result, voice %}
-{% block title %}{{ client.code }} №{{ s.number }} — Дневник Навигатора<script>window.PENDING_VOICE = {{ pending_voice|tojson }};</script>
-<script src="/static/voice.js"></script>
-{% endblock %}
+{% block title %}{{ client.code }} №{{ s.number }} — Дневник Навигатора{% endblock %}
 {% block content %}
 <p><a href="/clients/{{ client.id }}?tab=sessions">← {{ client.code }}</a></p>
 <div class="row" style="justify-content:space-between">
