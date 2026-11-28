@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}К супервизии — Дневник Навигатора{% endblock %}
+{% block content %}
+<h1>К супервизии</h1>
+<form class="card noprint row" method="get">
+  <label style="margin:0">Сессии с</label><input type="date" name="date_from" value="{{ d1 or '' }}" style="width:auto">
+  <button class="ghost">Показать</button><button type="button" onclick="window.print()">Печать / PDF</button>
+  <span class="small muted">{% if last %}Прошлая супервизия: {{ last|d }}.{% else %}Дата прошлой супервизии не отмечена — показаны все сессии.{% endif %}</span>
+</form>
+<p class="muted">Вопросы к супервизии, рефлексия и подсказки разбора по всем клиентам{% if d1 %} с {{ d1|d }}{% endif %}. Сформировано {{ today|d }}.</p>
+{% for e in entries %}
+<div class="card">
+  <h2 style="margin-top:0"><a href="/clients/{{ e.client.id }}">{{ e.client.code }}</a> <span class="pill">{{ CLIENT_TYPES.get(e.client.client_type) }}</span></h2>
+  {% for x in e.sessions %}
+  <h3><a href="/sessions/{{ x.id }}">Сессия №{{ x.number }} · {{ x.session_date|d }}</a>{% if x.focus %} <span class="muted small">— {{ x.focus }}</span>{% endif %}</h3>
+  <table>{% for key in fields %}{% if x[key] %}<tr><th style="width:30%">{{ SESSION_SELF_FIELDS.get(key) or SESSION_AI_FIELDS.get(key) }}</th><td style="white-space:pre-wrap">{{ x[key] }}</td></tr>{% endif %}{% endfor %}</table>
+  {% endfor %}
+  {% if e.questions %}<h3>Из последнего анализа динамики</h3><ul>{% for q in e.questions %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% else %}<p class="muted card">Пока нечего нести на супервизию: в сессиях за этот период не заполнены «Вопрос к супервизии», рефлексия и блок про специалиста.</p>{% endfor %}
+<form class="card noprint row" method="post" action="/supervision/done">
+  <span>Супервизия прошла</span><input type="date" name="date" value="{{ today }}" style="width:auto">
+  <button class="ghost">Отметить</button>
+  <span class="small muted">Следующий список начнётся с сессий после этой даты.</span>
+</form>
+{% endblock %}

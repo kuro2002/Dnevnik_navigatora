@@ -246,12 +246,32 @@ SESSION_TEXT_FIELDS = {
     "rationale": "Чем обоснован ход (теория)",
     "shift": "Сдвиг (шкала / факт)",
     "conclusions": "Выводы",
-    "recommendations": "Рекомендации и домашнее задание",
+    "recommendations": "Рекомендации клиенту",
+    "homework": "Домашние задания",
     "client_feedback": "Обратная связь клиента о встрече",
     "agreements": "Договорённости",
     "open_questions": "Незакрытые вопросы",
     "next_step": "Что дальше: шаг для клиента и для меня",
+    "anamnesis": "Психологический анамнез (что прозвучало в записи)",
+    "beyond_psychology": "Проблемы и симптомы за рамками психологии",
+    "interventions_effect": "Эффективность интервенций: что сработало, что нет",
+    "progress": "Прогресс и динамика изменений",
 }
+
+# Блок «про меня как специалиста»: его предлагает ИИ по записи, психолог проверяет.
+SESSION_PRO_FIELDS = {
+    "pro_strengths": "Мои сильные стороны в этой сессии",
+    "pro_value": "Что в этой сессии повышает ценность моей работы",
+    "pro_anchors": "Точки опоры",
+    "pro_growth": "Идеи и возможности роста",
+    "pro_alliance": "Терапевтический альянс и контрперенос",
+    "pro_identity": "Профессиональная идентичность",
+    "pro_recommendations": "Рекомендации мне как специалисту",
+    "pro_case": "Кейс для этичного продвижения (обезличенный)",
+}
+
+# Все поля, которые может предложить разбор.
+SESSION_AI_FIELDS = {**SESSION_TEXT_FIELDS, **SESSION_PRO_FIELDS}
 
 # Поля только для психолога — ИИ их не заполняет.
 SESSION_SELF_FIELDS = {
@@ -289,6 +309,20 @@ class Session(Base):
     agreements: Mapped[str] = mapped_column(Text, default="")
     open_questions: Mapped[str] = mapped_column(Text, default="")
     next_step: Mapped[str] = mapped_column(Text, default="")
+    homework: Mapped[str] = mapped_column(Text, default="")
+    anamnesis: Mapped[str] = mapped_column(Text, default="")
+    beyond_psychology: Mapped[str] = mapped_column(Text, default="")
+    interventions_effect: Mapped[str] = mapped_column(Text, default="")
+    progress: Mapped[str] = mapped_column(Text, default="")
+
+    pro_strengths: Mapped[str] = mapped_column(Text, default="")
+    pro_value: Mapped[str] = mapped_column(Text, default="")
+    pro_anchors: Mapped[str] = mapped_column(Text, default="")
+    pro_growth: Mapped[str] = mapped_column(Text, default="")
+    pro_alliance: Mapped[str] = mapped_column(Text, default="")
+    pro_identity: Mapped[str] = mapped_column(Text, default="")
+    pro_recommendations: Mapped[str] = mapped_column(Text, default="")
+    pro_case: Mapped[str] = mapped_column(Text, default="")
 
     reflection: Mapped[str] = mapped_column(Text, default="")
     do_differently: Mapped[str] = mapped_column(Text, default="")
@@ -358,3 +392,11 @@ class AudioFile(Base):
     @property
     def is_video(self) -> bool:
         return Path(self.filename).suffix.lower() in VIDEO_EXT
+
+
+class AppSetting(Base):
+    """Простые настройки психолога: например, дата последней супервизии."""
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")

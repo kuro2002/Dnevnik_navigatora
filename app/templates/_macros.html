@@ -26,7 +26,8 @@
 {{ list_block('Пробелы в записи', r.gaps) }}
 {{ list_block('Противоречия', r.contradictions) }}
 {{ list_block('Возможные ошибки распознавания', r.asr_issues) }}
-{% if not short %}<h3>Предложенные поля</h3><table>{% for k, label in SESSION_TEXT_FIELDS.items() %}{% if r.fields.get(k) %}<tr><th style="width:30%">{{ label }}</th><td>{{ r.fields[k] }}</td></tr>{% endif %}{% endfor %}</table>{% endif %}
+{% if not short %}<h3>Предложенные поля</h3><table>{% for k, label in SESSION_TEXT_FIELDS.items() %}{% if r.fields.get(k) %}<tr><th style="width:30%">{{ label }}</th><td>{{ r.fields[k] }}</td></tr>{% endif %}{% endfor %}
+{% for k, label in SESSION_PRO_FIELDS.items() %}{% if r.get('pro_fields', {}).get(k) %}<tr><th style="width:30%">{{ label }}</th><td>{{ r.pro_fields[k] }}</td></tr>{% endif %}{% endfor %}</table>{% endif %}
 {% endmacro %}
 
 {% macro dynamics_result(r) %}
