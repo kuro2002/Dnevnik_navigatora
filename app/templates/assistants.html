@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Помощники — Дневник Навигатора{% endblock %}
+{% block content %}
+<h1>Помощники</h1>
+<p class="muted">Помощники видят ваших клиентов (по шифру) и сессии, которые вы прикрепите к разговору. По умолчанию отвечает локальная модель на ПК, и материалы никуда не уходят.</p>
+<div class="grid">
+{% for key, r in roles.items() %}
+  <a class="card role-card" href="/assistants/new?role={{ key }}"><b>{{ r.name }}</b><span class="small muted">{{ r.about }}</span>
+  {% if not r.clients %}<span class="pill">лично для вас</span>{% endif %}</a>
+{% endfor %}
+</div>
+<h2>Разговоры</h2>
+<div class="card">
+{% if convs %}<table>
+<tr><th>Помощник</th><th>Тема</th><th>Клиент</th><th>Обновлён</th></tr>
+{% for c in convs %}<tr><td>{{ roles[c.role].name }}</td><td><a href="/conversations/{{ c.id }}">{{ c.title }}</a></td>
+<td>{% if c.client %}{{ c.client.code }}{% endif %}</td><td class="small">{{ c.updated_at|dt }}</td></tr>{% endfor %}
+</table>{% else %}<p class="muted">Разговоров пока нет. Выберите помощника выше.</p>{% endif %}
+</div>
+{% endblock %}

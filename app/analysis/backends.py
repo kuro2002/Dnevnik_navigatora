@@ -17,6 +17,13 @@ class LLMBackend:
     def complete(self, system: str, user: str, want_json: bool = True) -> str:  # pragma: no cover
         raise NotImplementedError
 
+    def chat(self, system: str, messages: list[dict]) -> str:
+        """Диалог: messages — [{"role": "user"|"assistant", "content": ...}].
+        По умолчанию история склеивается в один запрос."""
+        lines = [("Я" if m["role"] == "user" else "Ты") + ": " + m["content"] for m in messages[:-1]]
+        user = ("Предыдущий разговор:\n" + "\n\n".join(lines) + "\n\nНовое сообщение:\n" if lines else "")
+        return self.complete(system, user + messages[-1]["content"], want_json=False)
+
 
 class OllamaBackend(LLMBackend):
     """Ollama на компьютере психолога, доступная по адресу в сети Tailscale."""
@@ -30,13 +37,18 @@ class OllamaBackend(LLMBackend):
         self.client = client or httpx.Client(timeout=httpx.Timeout(900.0, connect=10.0))
 
     def complete(self, system: str, user: str, want_json: bool = True) -> str:
+        return self._post([{"role": "user", "content": user}], system, want_json, 0.2)
+
+    def chat(self, system: str, messages: list[dict]) -> str:
+        return self._post(messages, system, False, 0.5)
+
+    def _post(self, messages: list[dict], system: str, want_json: bool, temperature: float) -> str:
         body = {
             "model": self.model,
             "stream": False,
             "think": False,
-            "messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": user}],
-            "options": {"num_ctx": self.num_ctx, "temperature": 0.2},
+            "messages": [{"role": "system", "content": system}, *messages],
+            "options": {"num_ctx": self.num_ctx, "temperature": temperature},
         }
         if want_json:
             body["format"] = "json"

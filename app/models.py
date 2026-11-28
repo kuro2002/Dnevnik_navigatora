@@ -415,3 +415,38 @@ class VoiceNote(Base):
     text: Mapped[str] = mapped_column(Text, default="")
     error: Mapped[str] = mapped_column(Text, default="")
     session: Mapped[Session] = relationship()
+
+
+class Conversation(Base):
+    """Разговор с помощником. К нему можно прикрепить клиента и сессии."""
+    __tablename__ = "conversations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(200), default="")
+    analyzer: Mapped[str] = mapped_column(String(20), default="ollama")
+    client_id: Mapped[int | None] = mapped_column(ForeignKey("clients.id", ondelete="SET NULL"), nullable=True)
+    session_ids: Mapped[str] = mapped_column(String(500), default="")  # id через запятую
+    with_transcripts: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    client: Mapped[Client | None] = relationship()
+    messages: Mapped[list[ChatMessage]] = relationship(
+        back_populates="conversation", cascade="all, delete-orphan", order_by="ChatMessage.id")
+
+    @property
+    def session_id_list(self) -> list[int]:
+        return [int(x) for x in self.session_ids.split(",") if x.strip().isdigit()]
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
+    author: Mapped[str] = mapped_column(String(10))  # me / assistant
+    content: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="done")  # queued / running / done / error
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    conversation: Mapped[Conversation] = relationship(back_populates="messages")

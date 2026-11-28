@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ role.name }} — Дневник Навигатора{% endblock %}
+{% block content %}
+<p><a href="/assistants">← Помощники</a></p>
+<h1>{{ role.name }}</h1>
+<p class="small muted">{{ analyzers.get(conv.analyzer, conv.analyzer) }}
+{% if conv.client %} · клиент <a href="/clients/{{ conv.client.id }}">{{ conv.client.code }}</a>{% endif %}
+{% for x in sessions %} · <a href="/sessions/{{ x.id }}">{{ x.client.code }} №{{ x.number }}</a>{% endfor %}
+{% if conv.with_transcripts %} · с транскриптами{% endif %}</p>
+{% for m in conv.messages %}
+<div class="card msg {{ m.author }}">
+  <div class="small muted">{% if m.author == 'me' %}Вы{% else %}{{ role.name }}{% endif %} · {{ m.created_at|dt }}</div>
+  {% if m.status in ('queued', 'running') %}<p class="muted">Помощник думает… Страница обновится сама.</p>
+  {% elif m.status == 'error' %}<div class="error">{{ m.error }}</div>
+    <form method="post" action="/chat-messages/{{ m.id }}/retry"><button class="ghost">Повторить</button></form>
+  {% else %}<div class="msg-text">{{ m.content }}</div>
+    {% if m.author == 'assistant' and sessions %}
+    <form method="post" action="/chat-messages/{{ m.id }}/save" class="row noprint small" style="margin-top:8px">
+      <span class="muted">Сохранить ответ</span>
+      <select name="field" style="width:auto">{% for k, v in targets.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+      {% if sessions|length > 1 %}<select name="session_id" style="width:auto">{% for x in sessions %}<option value="{{ x.id }}">{{ x.client.code }} №{{ x.number }}</option>{% endfor %}</select>
+      {% else %}<input type="hidden" name="session_id" value="{{ sessions[0].id }}">{% endif %}
+      <button class="ghost">Сохранить</button>
+    </form>{% endif %}
+  {% endif %}
+</div>
+{% endfor %}
+<form method="post" action="/conversations/{{ conv.id }}" class="card noprint" id="bottom">
+  <label>Ваше сообщение</label><textarea name="message" required {% if waiting %}disabled placeholder="Дождитесь ответа"{% endif %}></textarea>
+  <p class="row"><button {% if waiting %}disabled{% endif %}>Отправить</button></p>
+</form>
+<details class="noprint"><summary class="small">Удалить разговор</summary>
+  <form method="post" action="/conversations/{{ conv.id }}/delete"><button class="danger">Удалить</button></form></details>
+{% if waiting %}<script>setTimeout(function () { location.reload(); }, 4000);</script>{% endif %}
+{% endblock %}

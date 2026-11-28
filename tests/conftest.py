@@ -38,3 +38,7 @@ class FakeBackend:
     def complete(self, system, user, want_json=True):
         self.calls.append((system, user, want_json))
         return self.answers.pop(0)
+
+    def chat(self, system, messages):
+        self.calls.append((system, messages, False))
+        return self.answers.pop(0)
