@@ -8,7 +8,8 @@
 <div class="row" style="justify-content:space-between">
   <h1>{{ client.code }} · сессия №{{ s.number }} · {{ s.session_date|d }}</h1>
   <span>{{ status_pill(s.review_status) }} <span class="small muted">загружено {{ s.uploaded_at|dt }}</span>
-    <a class="btn ghost" href="/sessions/{{ s.id }}/print">Печать / PDF</a></span>
+    <a class="btn ghost" href="/sessions/{{ s.id }}/print">Печать / PDF</a>
+    <a class="btn ghost" href="/assistants/new?session_id={{ s.id }}">Обсудить с помощником</a></span>
 </div>
 
 {% set pending = s.audio_files|selectattr('status','in',['queued','running'])|list %}

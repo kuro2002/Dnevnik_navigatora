@@ -57,3 +57,8 @@ button.big,.btn.big{padding:11px 22px;font-size:16px;font-weight:500}
 .voice .voice-file input{display:none}
 .voice-status{font-size:13px;color:var(--muted)}.warn-text{color:var(--warn)}
 @media print{.voice{display:none}}
+.role-card{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink)}
+.role-card:hover{border-color:var(--accent)}
+.msg.me{background:var(--accent-soft);margin-left:10%}
+.msg.assistant{margin-right:10%}
+.msg-text{white-space:pre-wrap}

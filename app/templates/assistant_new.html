@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Новый разговор — Дневник Навигатора{% endblock %}
+{% block content %}
+<p><a href="/assistants">← Помощники</a></p>
+<nav class="tabs">{% for key, r in roles.items() %}<a href="?role={{ key }}{% if client_id %}&client_id={{ client_id }}{% endif %}{% for x in chosen %}&session_id={{ x }}{% endfor %}" class="{% if key == role %}on{% endif %}">{{ r.name }}</a>{% endfor %}</nav>
+{% set r = roles[role] %}
+<h1>{{ r.name }}</h1>
+<p class="muted">{{ r.about }}</p>
+<form method="post" action="/assistants/new" class="card">
+  <input type="hidden" name="role" value="{{ role }}">
+  {% if r.clients %}
+  <div class="grid">
+    <div><label>Клиент (необязательно)</label>
+      <select name="client_id"><option value="">— без клиента —</option>
+      {% for c in clients %}<option value="{{ c.id }}" {% if c.id == client_id %}selected{% endif %}>{{ c.code }} · {{ CLIENT_TYPES.get(c.client_type) }}</option>{% endfor %}</select>
+      <p class="small muted">Помощник увидит карточку: тип, запросы, гипотезы, маркеры.</p></div>
+    <div><label>Сессии (необязательно, можно несколько с Ctrl)</label>
+      <select name="session_ids" multiple size="6">
+      {% for x in sessions %}<option value="{{ x.id }}" {% if x.id in chosen %}selected{% endif %}>{{ x.client.code }} · №{{ x.number }} · {{ x.session_date|d }}{% if x.focus %} · {{ x.focus[:40] }}{% endif %}</option>{% endfor %}</select>
+      <label class="checks" style="margin-top:6px"><input type="checkbox" name="with_transcripts" value="1"> с транскриптами (длиннее и медленнее)</label></div>
+  </div>
+  {% endif %}
+  {% if r.clients %}<details><summary class="small">Что помощнику знать о вас (сохраняется для этой роли)</summary>{% endif %}
+  <label>О себе для роли «{{ r.name }}»</label>
+  <textarea name="profile" placeholder="{% if role == 'nutritionist' %}Возраст, режим дня, сколько сессий в день, что сейчас с питанием и энергией, ограничения по здоровью…{% elif role == 'mentor' %}Стаж, подход, чего хочется в профессии, что сейчас трудно…{% else %}Ваш стиль, аудитория, что важно учитывать…{% endif %}">{{ profile }}</textarea>
+  {% if r.clients %}</details>{% endif %}
+  <label>Ваше сообщение</label><textarea name="message" required style="min-height:110px"></textarea>
+  <label>Кто отвечает</label>
+  <div class="checks">{% for k, v in analyzers.items() %}<label><input type="radio" name="analyzer" value="{{ k }}" {% if loop.first %}checked{% endif %}> {{ v }}</label>{% endfor %}</div>
+  <p><button>Начать разговор</button></p>
+</form>
+{% endblock %}

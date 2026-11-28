@@ -92,7 +92,9 @@ def create_app(start_background: bool = True) -> FastAPI:
         return RedirectResponse("/login", status_code=303)
 
     from .routes import router
+    from .assistant_routes import router as assistant_router
     app.include_router(router)
+    app.include_router(assistant_router)
     return app
 
 
