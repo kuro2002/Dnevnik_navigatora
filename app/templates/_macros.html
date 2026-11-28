@@ -40,3 +40,5 @@
 {{ list_block('Не хватает данных', r.data_gaps) }}
 {{ list_block('Вопросы на супервизию', r.supervision_questions) }}
 {% endmacro %}
+
+{% macro voice(field) %}<div class="voice noprint" data-field="{{ field }}"><button type="button" class="ghost voice-mic" hidden>🎤 Надиктовать</button><label class="voice-file">или загрузить запись<input type="file" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.amr"></label><span class="voice-status"></span></div>{% endmacro %}

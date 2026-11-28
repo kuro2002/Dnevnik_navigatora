@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% from "_macros.html" import opt, status_pill, session_result %}
-{% block title %}{{ client.code }} №{{ s.number }} — Дневник Навигатора{% endblock %}
+{% from "_macros.html" import opt, status_pill, session_result, voice %}
+{% block title %}{{ client.code }} №{{ s.number }} — Дневник Навигатора<script>window.PENDING_VOICE = {{ pending_voice|tojson }};</script>
+<script src="/static/voice.js"></script>
+{% endblock %}
 {% block content %}
 <p><a href="/clients/{{ client.id }}?tab=sessions">← {{ client.code }}</a></p>
 <div class="row" style="justify-content:space-between">
@@ -40,7 +42,7 @@
   {% endif %}
 </div>
 
-<form method="post" action="/sessions/{{ s.id }}">
+<form method="post" action="/sessions/{{ s.id }}" data-voice-session="{{ s.id }}">
 <div class="cols">
 <div class="card">
   <h2 style="margin-top:0">Запись сессии: про клиента</h2>
@@ -51,9 +53,10 @@
   </div>
   <label>Методы</label>
   <div class="checks">{% for k, v in METHODS.items() %}<label><input type="checkbox" name="methods" value="{{ k }}" {% if k in s.method_codes %}checked{% endif %}> {{ v }}</label>{% endfor %}</div>
-  <label>Синопсис</label><textarea name="synopsis">{{ s.synopsis }}</textarea>
+  <p class="note" id="voice-hint" hidden>Кнопка микрофона работает, только когда сайт открыт по https. Пока можно надиктовать заметку диктофоном и загрузить файлом — текст добавится в поле. Как включить https, написано в README.</p>
+  <label>Синопсис</label><textarea name="synopsis">{{ s.synopsis }}</textarea>{{ voice('synopsis') }}
   {% for key, label in SESSION_TEXT_FIELDS.items() %}
-  <label>{{ label }}</label><textarea name="{{ key }}">{{ s[key] }}</textarea>
+  <label id="f-{{ key }}">{{ label }}</label><textarea name="{{ key }}">{{ s[key] }}</textarea>{{ voice(key) }}
   {% endfor %}
 </div>
 <div>
@@ -61,14 +64,14 @@
     <h2 style="margin-top:0">Про меня как специалиста</h2>
     <p class="small muted">Эти поля предлагает разбор по записи, а вы проверяете и правите.</p>
     {% for key, label in SESSION_PRO_FIELDS.items() %}
-    <label>{{ label }}</label><textarea name="{{ key }}">{{ s[key] }}</textarea>
+    <label id="f-{{ key }}">{{ label }}</label><textarea name="{{ key }}">{{ s[key] }}</textarea>{{ voice(key) }}
     {% endfor %}
   </div>
   <div class="card">
     <h2 style="margin-top:0">Для меня</h2>
     <p class="small muted">Эти поля заполняете только вы, ИИ их не трогает.</p>
     {% for key, label in SESSION_SELF_FIELDS.items() %}
-    <label>{{ label }}</label><textarea name="{{ key }}">{{ s[key] }}</textarea>
+    <label id="f-{{ key }}">{{ label }}</label><textarea name="{{ key }}">{{ s[key] }}</textarea>{{ voice(key) }}
     {% endfor %}
   </div>
   <div class="card">
@@ -113,4 +116,6 @@
 <details class="card noprint"><summary class="small">Удалить сессию</summary>
   <form method="post" action="/sessions/{{ s.id }}/delete"><p><button class="danger">Удалить сессию со всеми разборами</button></p></form>
 </details>
+<script>window.PENDING_VOICE = {{ pending_voice|tojson }};</script>
+<script src="/static/voice.js"></script>
 {% endblock %}

@@ -20,7 +20,7 @@ from .db import get_db
 from .models import (
     ANALYZERS, METHODS, SESSION_AI_FIELDS, SESSION_SELF_FIELDS, AppSetting, Analysis, AudioFile, Client,
     ClientEvent, Goal, Hypothesis, Marker, Measurement, Session, PHASES, CLIENT_STATUSES,
-    CLIENT_TYPES, MEDIA_EXT,
+    CLIENT_TYPES, MEDIA_EXT, VoiceNote,
 )
 
 router = APIRouter()
@@ -178,6 +178,8 @@ async def client_delete(cid: int, request: Request, db: DB = Depends(get_db)):
     for s_ in c.sessions:
         for af in s_.audio_files:
             (settings.audio_dir / af.stored_name).unlink(missing_ok=True)
+        for note in db.scalars(select(VoiceNote).where(VoiceNote.session_id == s_.id)).all():
+            (settings.audio_dir / note.stored_name).unlink(missing_ok=True)
     db.delete(c)
     db.commit()
     return back("/")
@@ -386,7 +388,10 @@ async def _store_audio(db: DB, ses: Session, upload) -> int:
 def session_view(sid: int, request: Request, db: DB = Depends(get_db)):
     ses = get_or_404(db, Session, sid)
     analyses = [(a, json.loads(a.result_json) if a.result_json else None) for a in ses.analyses]
-    return render(request, "session.html", s=ses, client=ses.client, analyses=analyses)
+    pending_voice = db.scalars(select(VoiceNote).where(
+        VoiceNote.session_id == sid, VoiceNote.status != "done").order_by(VoiceNote.id)).all()
+    return render(request, "session.html", s=ses, client=ses.client, analyses=analyses,
+                  pending_voice=[voice_note_json(n) for n in pending_voice])
 
 
 @router.post("/sessions/{sid}")
@@ -425,6 +430,73 @@ async def session_audio(sid: int, request: Request, background: BackgroundTasks,
     return back(f"/sessions/{sid}#audio")
 
 
+# --- Голосовые заметки к полям сессии ------------------------------------------
+
+VOICE_MAX_BYTES = 50 * 1024 * 1024
+
+
+def voice_note_json(note: VoiceNote) -> dict:
+    from .models import TRANSCRIPTION_STATUSES
+    return {"id": note.id, "field": note.field, "status": note.status, "text": note.text,
+            "label": TRANSCRIPTION_STATUSES.get(note.status, note.status), "error": note.error}
+
+
+@router.post("/sessions/{sid}/voice")
+async def voice_upload(sid: int, request: Request, background: BackgroundTasks, db: DB = Depends(get_db)):
+    """Принимает голосовую заметку (запись с микрофона или файл) для одного поля сессии."""
+    ses = get_or_404(db, Session, sid)
+    form = await request.form()
+    field = s(form, "field")
+    if field not in jobs.VOICE_FIELDS:
+        raise HTTPException(400, "Неизвестное поле")
+    up = form.get("audio")
+    if up is None or isinstance(up, str):
+        raise HTTPException(400, "Нет записи")
+    ext = Path(up.filename or "").suffix.lower()
+    if ext not in MEDIA_EXT:
+        ctype = (getattr(up, "content_type", "") or "").split(";")[0]
+        ext = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a",
+               "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav",
+               "video/webm": ".webm", "video/mp4": ".mp4"}.get(ctype)
+        if not ext:
+            raise HTTPException(400, f"Не похоже на запись голоса. Подходят {MEDIA_HINT}.")
+    stored = f"voice-{uuid.uuid4().hex}{ext}"
+    size = 0
+    with open(settings.audio_dir / stored, "wb") as f:
+        while chunk := await up.read(1024 * 1024):
+            size += len(chunk)
+            if size > VOICE_MAX_BYTES:
+                f.close()
+                (settings.audio_dir / stored).unlink(missing_ok=True)
+                raise HTTPException(400, "Заметка слишком длинная: до 50 МБ. Длинную запись загрузите как часть сессии.")
+            f.write(chunk)
+    if size == 0:
+        (settings.audio_dir / stored).unlink(missing_ok=True)
+        raise HTTPException(400, "Пустая запись: проверьте микрофон")
+    note = VoiceNote(session_id=ses.id, field=field, stored_name=stored)
+    db.add(note)
+    db.commit()
+    background.add_task(jobs.run_voice_note, note.id)
+    if "application/json" in request.headers.get("accept", ""):
+        return voice_note_json(note)
+    return back(f"/sessions/{sid}#f-{field}")
+
+
+@router.get("/voice/{nid}")
+def voice_status(nid: int, db: DB = Depends(get_db)):
+    return voice_note_json(get_or_404(db, VoiceNote, nid))
+
+
+@router.post("/voice/{nid}/retry")
+def voice_retry(nid: int, background: BackgroundTasks, db: DB = Depends(get_db)):
+    note = get_or_404(db, VoiceNote, nid)
+    if note.status != "done":
+        note.status = "queued"
+        db.commit()
+        background.add_task(jobs.run_voice_note, nid)
+    return back(f"/sessions/{note.session_id}#f-{note.field}")
+
+
 @router.post("/audio/{aid}/retry")
 def audio_retry(aid: int, background: BackgroundTasks, db: DB = Depends(get_db)):
     af = get_or_404(db, AudioFile, aid)
@@ -440,6 +512,8 @@ async def session_delete(sid: int, db: DB = Depends(get_db)):
     cid = ses.client_id
     for af in ses.audio_files:
         (settings.audio_dir / af.stored_name).unlink(missing_ok=True)
+    for note in db.scalars(select(VoiceNote).where(VoiceNote.session_id == sid)).all():
+        (settings.audio_dir / note.stored_name).unlink(missing_ok=True)
     db.delete(ses)
     db.commit()
     return back(f"/clients/{cid}?tab=sessions")

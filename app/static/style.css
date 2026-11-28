@@ -50,3 +50,10 @@ button.big,.btn.big{padding:11px 22px;font-size:16px;font-weight:500}
 .upload-cta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-color:var(--accent);background:var(--accent-soft)}
 .upload-cta p{margin:2px 0 0}
 @media (max-width:640px){header.top{flex-wrap:wrap;gap:8px 12px;padding:8px 16px}header.top nav{order:3;flex-basis:100%}header.top .brand{flex:1}header.top .btn,header.top button{padding:5px 10px;font-size:14px}}
+.voice{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:2px 0 0}
+.voice button{padding:2px 9px;font-size:13px}
+.voice button.rec{background:var(--warn);border-color:var(--warn);color:#fff}
+.voice .voice-file{font-size:13px;color:var(--accent);cursor:pointer;margin:0;display:inline}
+.voice .voice-file input{display:none}
+.voice-status{font-size:13px;color:var(--muted)}.warn-text{color:var(--warn)}
+@media print{.voice{display:none}}
