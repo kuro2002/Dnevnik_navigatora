@@ -1,0 +1,18 @@
+<div class="card" id="audio">
+  <h2 style="margin-top:0">Запись сессии{% if s.audio_files|length > 1 %} — {{ s.audio_files|length }} части{% endif %}</h2>
+  <p class="small muted">Если сессия записана в нескольких файлах, добавьте их все: части расшифруются и встанут в транскрипт по порядку.
+    Подходят аудио (mp3, m4a, ogg, opus, wav, flac) и видео (mp4, mov, mkv, avi, webm). Из видео берётся только звук, само видео после расшифровки удаляется.</p>
+  {% if s.audio_files %}
+  <ol class="parts">
+  {% for af in s.audio_files %}
+    <li>Часть {{ af.part }}: {{ af.filename }} · {{ TRANSCRIPTION_STATUSES.get(af.status) }}{% if af.media_deleted %} <span class="small muted">(видео удалено, текст сохранён)</span>{% endif %}{% if af.error %} <span class="small muted">— {{ af.error }}</span>{% endif %}
+      {% if af.status in ('error','queued') %}<form method="post" action="/audio/{{ af.id }}/retry" style="display:inline"><button class="ghost small">Повторить сейчас</button></form>{% endif %}</li>
+  {% endfor %}
+  </ol>
+  {% endif %}
+  <form method="post" action="/sessions/{{ s.id }}/audio" enctype="multipart/form-data" class="row">
+    <input type="file" name="audio" multiple accept="audio/*,video/*,.ogg,.opus,.m4a,.mp3,.wav,.flac,.mov,.mkv,.avi" required>
+    <button class="ghost">{% if s.audio_files %}Добавить части{% else %}Загрузить запись{% endif %}</button>
+  </form>
+  {% if s.audio_files %}<p class="small muted">Новые файлы станут частями {{ s.audio_files|length + 1 }} и дальше. Если выбрать несколько сразу, они встанут по номеру в имени файла.</p>{% endif %}
+</div>

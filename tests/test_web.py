@@ -51,6 +51,9 @@ def test_client_card_flow(client):
     assert "уже занят" in r.text
     # шифр с пробелом не принимается
     assert "без пробелов" in client.post("/clients", data={"code": "Иван Петров"}).text
+    # буквы, цифры, дефис и точка подходят
+    assert client.post("/clients", data={"code": "АН-пара"}, follow_redirects=False).status_code == 303
+    assert client.post("/clients", data={"code": "Гр.3"}, follow_redirects=False).status_code == 303
     # гипотеза и смена фазы попадают в карточку и хронологию
     client.post(f"/clients/{cid}/hypotheses", data={"text": "Страх одиночества", "grounds": "слова о пустоте"})
     client.post(f"/clients/{cid}/edit", data={"phase": "resource", "status": "active", "client_type": "adult"})
@@ -222,7 +225,7 @@ def test_upload_txt_goes_to_transcript_and_bad_ext_rejected(client):
     assert "Психолог: привет" in client.get(f"/sessions/{sid}").text
     bad = client.post("/upload", data={"client_id": str(cid), "session_date": "2026-09-22"},
                       files={"recording": ("x.docx", b"PK", "application/octet-stream")})
-    assert "не похож на аудио" in bad.text
+    assert "не похож на запись" in bad.text
 
 
 def test_old_new_session_link_redirects(client):
@@ -304,3 +307,110 @@ def test_transcript_locked_and_status_while_audio_pending(client, monkeypatch):
     assert f"/sessions/{sid}/status" in page
     st = client.get(f"/sessions/{sid}/status").json()
     assert st["pending_audio"] == 1 and st["version"]
+
+
+def _session_with_parts(client, monkeypatch, names, transcriber):
+    cid = make_client(client)
+    orig = jobs.run_transcription
+    monkeypatch.setattr(jobs, "run_transcription", lambda aid: orig(aid, transcriber=transcriber))
+    files = [("recording", (n, b"....", "audio/mpeg")) for n in names]
+    r = client.post("/upload", data={"client_id": str(cid), "session_date": "2026-09-21"},
+                    files=files, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    return int(r.headers["location"].rsplit("/", 1)[1])
+
+
+def test_several_parts_go_in_order_by_file_number(client, monkeypatch):
+    # Файлы приходят не по порядку, «10» не должно встать раньше «2».
+    names = ["Запись 10.mp3", "Запись 2.mp3", "Запись 1.mp3"]
+    sid = _session_with_parts(client, monkeypatch, names, lambda p: f"текст {p.name}")
+    from app.db import SessionLocal
+    from app.models import AudioFile, Session
+    with SessionLocal() as db:
+        parts = db.query(AudioFile).order_by(AudioFile.part).all()
+        assert [a.filename for a in parts] == ["Запись 1.mp3", "Запись 2.mp3", "Запись 10.mp3"]
+        transcript = db.get(Session, sid).transcript
+    i1, i2, i3 = (transcript.index(f"=== Часть {n}:") for n in (1, 2, 3))
+    assert i1 < i2 < i3
+    page = client.get(f"/sessions/{sid}").text
+    assert "Часть 3: Запись 10.mp3" in page and "Добавить части" in page
+
+
+def test_part_added_later_after_transcript_exists(client, monkeypatch):
+    sid = _session_with_parts(client, monkeypatch, ["a.mp3"], lambda p: "первая часть")
+    page = client.get(f"/sessions/{sid}").text
+    assert "первая часть" in page and 'action="/sessions/%d/audio"' % sid in page
+    client.post(f"/sessions/{sid}/audio", files=[("audio", ("b.m4a", b"..", "audio/mp4"))])
+    from app.db import SessionLocal
+    from app.models import Session
+    with SessionLocal() as db:
+        t = db.get(Session, sid).transcript
+    assert t.index("первая часть") < t.index("=== Часть 2: b.m4a ===")
+
+
+def test_waiting_part_holds_back_later_parts(client, monkeypatch):
+    from app.transcription import TranscriberUnavailable
+
+    # stored_name — uuid, поэтому исходное имя смотрим через базу
+    from app.db import SessionLocal
+    from app.models import AudioFile, Session
+    state = {"offline": True}
+
+    def transcriber(path):
+        with SessionLocal() as db:
+            name = db.query(AudioFile).filter(AudioFile.stored_name == path.name).one().filename
+        if name.startswith("1") and state["offline"]:
+            raise TranscriberUnavailable("ПК выключен")
+        return f"текст {name}"
+    sid = _session_with_parts(client, monkeypatch, ["1.mp3", "2.mp3"], transcriber)
+    with SessionLocal() as db:
+        assert db.get(Session, sid).transcript == ""  # часть 2 ждёт часть 1
+    state["offline"] = False
+    jobs.retry_queued_transcriptions()
+    with SessionLocal() as db:
+        t = db.get(Session, sid).transcript
+    assert t.index("текст 1.mp3") < t.index("текст 2.mp3")
+
+
+def test_video_accepted_and_deleted_after_transcription(client, monkeypatch):
+    from app.config import settings
+    sid = _session_with_parts(client, monkeypatch, ["встреча.mov"], lambda p: "звук из видео")
+    from app.db import SessionLocal
+    from app.models import AudioFile
+    with SessionLocal() as db:
+        af = db.query(AudioFile).one()
+        assert af.media_deleted and not (settings.audio_dir / af.stored_name).exists()
+    page = client.get(f"/sessions/{sid}").text
+    assert "звук из видео" in page and "видео удалено" in page
+
+
+def test_group_and_other_types(client):
+    r = client.post("/clients", data={"code": "Гр-1", "client_type": "group"}, follow_redirects=False)
+    gid = int(r.headers["location"].rsplit("/", 1)[1])
+    assert "Группа" in client.get(f"/clients/{gid}").text
+    r = client.post("/clients", data={"code": "С-2", "client_type": "other", "type_note": "две сестры"},
+                    follow_redirects=False)
+    oid = int(r.headers["location"].rsplit("/", 1)[1])
+    assert "Иное: две сестры" in client.get(f"/clients/{oid}").text
+    # неизвестный тип не сохраняется
+    r = client.post("/clients", data={"code": "Х-3", "client_type": "dog"}, follow_redirects=False)
+    xid = int(r.headers["location"].rsplit("/", 1)[1])
+    assert "Взрослый" in client.get(f"/clients/{xid}").text
+
+
+def test_client_type_reaches_the_model(client, monkeypatch):
+    r = client.post("/clients", data={"code": "П-1", "client_type": "couple"}, follow_redirects=False)
+    cid = int(r.headers["location"].rsplit("/", 1)[1])
+    sid = make_session(client, cid)
+    fake = FakeBackend([json.dumps(SESSION_ANSWER, ensure_ascii=False)])
+    monkeypatch.setattr(jobs, "get_backend", lambda name: fake)
+    client.post(f"/sessions/{sid}/analyze/ollama")
+    user_prompt = fake.calls[0][1]
+    assert "Формат работы: Пара" in user_prompt and "каждого партнёра" in user_prompt
+
+
+def test_new_client_form_marks_context_optional(client):
+    page = client.get("/clients/new").text
+    assert "необязательно" in page and "Иное" in page and "Группа" in page
+    # без контекста и запроса клиент создаётся
+    assert client.post("/clients", data={"code": "К-100"}, follow_redirects=False).status_code == 303

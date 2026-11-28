@@ -8,7 +8,7 @@
   <label style="margin:0"><input type="checkbox" name="transcripts" value="1" {% if transcripts %}checked{% endif %}> с транскриптами</label>
   <button class="ghost">Показать</button><button type="button" onclick="window.print()">Печать / PDF</button>
 </form>
-<h1>{{ client.code }} · {{ CLIENT_TYPES.get(client.client_type) }}</h1>
+<h1>{{ client.code }} · {{ CLIENT_TYPES.get(client.client_type) }}{% if client.type_note %} ({{ client.type_note }}){% endif %}</h1>
 <p class="muted">Сформировано {{ today|d }}{% if d1 or d2 %} · период {{ d1|d }} — {{ d2|d }}{% endif %} · статус: {{ CLIENT_STATUSES.get(client.status) }} · {{ PHASES.get(client.phase) }}</p>
 {% if client.context %}<p><b>Контекст:</b> {{ client.context }}</p>{% endif %}
 {% if client.contract %}<p><b>Контракт:</b> {{ client.contract }}</p>{% endif %}

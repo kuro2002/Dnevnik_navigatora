@@ -21,11 +21,17 @@ from .db import get_db
 from .models import (
     ANALYZERS, METHODS, SESSION_SELF_FIELDS, SESSION_TEXT_FIELDS, Analysis, AudioFile, Client,
     ClientEvent, Goal, Hypothesis, Marker, Measurement, Session, PHASES, CLIENT_STATUSES,
+    CLIENT_TYPES, MEDIA_EXT,
 )
 
 router = APIRouter()
 
-AUDIO_EXT = {".ogg", ".oga", ".opus", ".mp3", ".m4a", ".wav", ".flac", ".aac", ".webm", ".mp4"}
+MEDIA_HINT = "аудио (mp3, m4a, ogg, opus, wav, flac) или видео (mp4, mov, mkv, avi, webm)"
+
+
+def natural_key(name: str):
+    """«Запись 2» раньше «Запись 10»: части сессии идут по номеру в имени файла."""
+    return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", name)]
 
 
 def render(request: Request, name: str, **ctx):
@@ -93,12 +99,21 @@ def dashboard(request: Request, db: DB = Depends(get_db)):
 
 # --- Клиенты ---------------------------------------------------------------
 
-CODE_RE = re.compile(r"^[\wА-Яа-яЁё\-]{1,32}$")
+# Буквы (русские и латинские), цифры, дефис, точка и подчёркивание. Пробел запрещён
+# намеренно: так в шифр сложнее случайно вписать имя и фамилию клиента.
+CODE_RE = re.compile(r"^[\wА-Яа-яЁё.\-]{1,32}$")
+CODE_ERROR = ("Шифр: буквы, цифры, дефис или точка, без пробелов и до 32 знаков "
+              "(например, К-014, АН-пара или Гр.3). Имя и фамилию не пишите.")
+
+
+def client_type_from(form, default="adult") -> str:
+    value = s(form, "client_type") or default
+    return value if value in CLIENT_TYPES else default
 
 
 @router.get("/clients/new")
 def client_new(request: Request):
-    return render(request, "client_form.html", client=None, error=None)
+    return render(request, "client_form.html", client=None, error=None, form={})
 
 
 @router.post("/clients")
@@ -106,9 +121,8 @@ async def client_create(request: Request, db: DB = Depends(get_db)):
     form = await request.form()
     code = s(form, "code")
     if not CODE_RE.match(code):
-        return render(request, "client_form.html", client=None,
-                      error="Шифр: буквы, цифры и дефис, без пробелов (например, К-014)")
-    c = Client(code=code, client_type=s(form, "client_type") or "adult",
+        return render(request, "client_form.html", client=None, error=CODE_ERROR, form=form)
+    c = Client(code=code, client_type=client_type_from(form), type_note=s(form, "type_note"),
                status=s(form, "status") or "active", phase=s(form, "phase"),
                started_on=parse_date(form.get("started_on")), context=s(form, "context"),
                contract=s(form, "contract"), intake=s(form, "intake"), notes=s(form, "notes"))
@@ -117,7 +131,7 @@ async def client_create(request: Request, db: DB = Depends(get_db)):
         db.flush()
     except IntegrityError:
         db.rollback()
-        return render(request, "client_form.html", client=None, error=f"Шифр {code} уже занят")
+        return render(request, "client_form.html", client=None, error=f"Шифр {code} уже занят", form=form)
     log_event(db, c, "status", f"Карточка создана, статус: {CLIENT_STATUSES.get(c.status, c.status)}",
               c.started_on)
     if s(form, "goal_words"):
@@ -146,7 +160,9 @@ async def client_edit(cid: int, request: Request, db: DB = Depends(get_db)):
     if new_status != c.status:
         log_event(db, c, "status", f"Статус: {CLIENT_STATUSES.get(new_status, new_status)}")
     c.phase, c.status = new_phase, new_status
-    c.client_type = s(form, "client_type") or c.client_type
+    c.client_type = client_type_from(form, c.client_type)
+    if "type_note" in form:
+        c.type_note = s(form, "type_note")
     c.started_on = parse_date(form.get("started_on"))
     for key in ("context", "contract", "intake", "status_reason", "next_contact", "notes"):
         setattr(c, key, s(form, key))
@@ -309,12 +325,13 @@ async def _create_session(request: Request, background: BackgroundTasks, db: DB,
             if ext in TEXT_EXT:
                 raw = await up.read()
                 transcript = (transcript + "\n\n" if transcript else "") + raw.decode("utf-8", errors="replace")
-            elif ext in AUDIO_EXT:
+            elif ext in MEDIA_EXT:
                 audio_uploads.append(up)
             else:
                 return render(request, "session_new.html", **_upload_ctx(
-                    db, c, f"Файл «{up.filename}» не похож на аудио или текст. "
-                           "Подходят: mp3, m4a, ogg, opus, wav, flac, webm, mp4 или .txt.", form))
+                    db, c, f"Файл «{up.filename}» не похож на запись или текст. "
+                           f"Подходят {MEDIA_HINT} или расшифровка в .txt.", form))
+    audio_uploads.sort(key=lambda up: natural_key(up.filename))
     number = int(s(form, "number") or _next_number(c))
     ses = Session(client_id=c.id, number=number, session_date=parse_date(form.get("session_date"), True),
                   duration_min=int(s(form, "duration_min")) if s(form, "duration_min") else None,
@@ -353,13 +370,14 @@ async def session_create(cid: int, request: Request, background: BackgroundTasks
 
 async def _store_audio(db: DB, ses: Session, upload) -> int:
     ext = Path(upload.filename).suffix.lower()
-    if ext not in AUDIO_EXT:
-        raise HTTPException(400, f"Неизвестный формат аудио: {ext}")
+    if ext not in MEDIA_EXT:
+        raise HTTPException(400, f"Неизвестный формат записи: {ext}. Подходят {MEDIA_HINT}.")
+    part = 1 + (db.scalar(select(func.max(AudioFile.part)).where(AudioFile.session_id == ses.id)) or 0)
     stored = f"{uuid.uuid4().hex}{ext}"
     with open(settings.audio_dir / stored, "wb") as f:
         while chunk := await upload.read(1024 * 1024):
             f.write(chunk)
-    af = AudioFile(session_id=ses.id, filename=upload.filename, stored_name=stored)
+    af = AudioFile(session_id=ses.id, filename=upload.filename, stored_name=stored, part=part)
     db.add(af)
     db.flush()
     return af.id
@@ -454,13 +472,15 @@ async def session_audio(sid: int, request: Request, background: BackgroundTasks,
                         db: DB = Depends(get_db)):
     ses = get_or_404(db, Session, sid)
     form = await request.form()
-    audio = form.get("audio")
-    if audio is None or not getattr(audio, "filename", ""):
-        raise HTTPException(400, "Выберите аудиофайл")
-    audio_id = await _store_audio(db, ses, audio)
+    uploads = [up for up in form.getlist("audio") if getattr(up, "filename", "")]
+    if not uploads:
+        raise HTTPException(400, "Выберите файл записи")
+    uploads.sort(key=lambda up: natural_key(up.filename))
+    ids = [await _store_audio(db, ses, up) for up in uploads]
     db.commit()
-    background.add_task(jobs.run_transcription, audio_id)
-    return back(f"/sessions/{sid}")
+    for aid in ids:
+        background.add_task(jobs.run_transcription, aid)
+    return back(f"/sessions/{sid}#audio")
 
 
 @router.post("/audio/{aid}/retry")

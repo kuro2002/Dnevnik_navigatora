@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from pathlib import Path
 
 from sqlalchemy import (
     Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint,
@@ -31,6 +32,8 @@ CLIENT_TYPES = {
     "teen": "Подросток",
     "parent": "Родитель",
     "parent_child": "Родитель и ребёнок",
+    "group": "Группа",
+    "other": "Иное",
 }
 
 CLIENT_STATUSES = {
@@ -56,6 +59,7 @@ WHO = {
     "parent": "Родитель",
     "teen": "Подросток",
     "child": "Ребёнок",
+    "member": "Участник группы",
     "deep": "Глубинный запрос (формулировка психолога)",
 }
 
@@ -117,6 +121,12 @@ TRANSCRIPTION_STATUSES = {
 }
 
 
+# Форматы записей. Из видео берётся только звук.
+AUDIO_EXT = {".ogg", ".oga", ".opus", ".mp3", ".m4a", ".wav", ".flac", ".aac", ".wma", ".amr"}
+VIDEO_EXT = {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v", ".3gp", ".wmv"}
+MEDIA_EXT = AUDIO_EXT | VIDEO_EXT
+
+
 # --- Таблицы ---------------------------------------------------------------
 
 class Client(Base):
@@ -125,6 +135,8 @@ class Client(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     client_type: Mapped[str] = mapped_column(String(20), default="adult")
+    # Уточнение типа: обязательно по смыслу для «Иное», для остальных — по желанию.
+    type_note: Mapped[str] = mapped_column(String(200), default="")
     status: Mapped[str] = mapped_column(String(20), default="active")
     phase: Mapped[str] = mapped_column(String(20), default="")
     started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -288,7 +300,7 @@ class Session(Base):
     analyses: Mapped[list[Analysis]] = relationship(
         back_populates="session", cascade="all, delete-orphan", order_by="Analysis.id")
     audio_files: Mapped[list[AudioFile]] = relationship(
-        back_populates="session", cascade="all, delete-orphan", order_by="AudioFile.id")
+        back_populates="session", cascade="all, delete-orphan", order_by="[AudioFile.part, AudioFile.id]")
 
     @property
     def method_codes(self) -> list[str]:
@@ -330,8 +342,19 @@ class AudioFile(Base):
     session_id: Mapped[int] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"))
     filename: Mapped[str] = mapped_column(String(300))
     stored_name: Mapped[str] = mapped_column(String(300))
+    # Порядковый номер части записи: одна сессия может быть записана в нескольких файлах.
+    part: Mapped[int] = mapped_column(Integer, default=1)
+    # Расшифровка этой части. В транскрипт сессии части попадают строго по порядку.
+    text: Mapped[str] = mapped_column(Text, default="")
+    appended: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Видео после расшифровки удаляется, остаётся только текст.
+    media_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     status: Mapped[str] = mapped_column(String(20), default="queued")
     error: Mapped[str] = mapped_column(Text, default="")
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     session: Mapped[Session] = relationship(back_populates="audio_files")
+
+    @property
+    def is_video(self) -> bool:
+        return Path(self.filename).suffix.lower() in VIDEO_EXT

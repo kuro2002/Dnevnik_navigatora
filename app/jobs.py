@@ -82,20 +82,49 @@ def run_transcription(audio_id: int, transcriber=transcribe_file) -> None:
             af.status, af.error = "running", ""
             db.commit()
             try:
-                text = transcriber(settings.audio_dir / af.stored_name)
-                s = af.session
-                sep = "\n\n" if s.transcript.strip() else ""
-                s.transcript = s.transcript + sep + text
+                af.text = transcriber(settings.audio_dir / af.stored_name)
                 af.status = "done"
                 af.finished_at = now()
+                if af.is_video:
+                    # Из видео нужен только звук: после расшифровки файл не храним.
+                    (settings.audio_dir / af.stored_name).unlink(missing_ok=True)
+                    af.media_deleted = True
             except TranscriberUnavailable as e:
                 af.status, af.error = "queued", str(e)
             except Exception as e:  # noqa: BLE001
                 log.exception("transcription %s failed", audio_id)
                 af.status, af.error = "error", f"{type(e).__name__}: {e}"
             db.commit()
+            append_parts_in_order(db, af.session)
+            db.commit()
         finally:
             db.close()
+
+
+def part_header(af: AudioFile) -> str:
+    return f"=== Часть {af.part}: {af.filename} ==="
+
+
+def append_parts_in_order(db, s: Session) -> None:
+    """Дописывает готовые части в транскрипт строго по номеру части.
+
+    Часть, которая ещё ждёт компьютер или расшифровывается, задерживает следующие,
+    чтобы порядок текста не перепутался. Часть с ошибкой не задерживает остальные.
+    """
+    db.refresh(s)
+    parts = sorted(s.audio_files, key=lambda a: (a.part, a.id))
+    many = len(parts) > 1
+    for af in parts:
+        if af.appended or af.status == "error":
+            continue
+        if af.status != "done":
+            break
+        chunk = af.text.strip()
+        if many or af.part > 1:
+            chunk = part_header(af) + "\n" + chunk
+        sep = "\n\n" if s.transcript.strip() else ""
+        s.transcript = s.transcript + sep + chunk
+        af.appended = True
 
 
 def retry_queued_transcriptions() -> None:
