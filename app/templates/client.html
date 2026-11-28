@@ -3,7 +3,7 @@
 {% block title %}{{ client.code }} — Дневник Навигатора{% endblock %}
 {% block content %}
 <div class="row" style="justify-content:space-between">
-  <h1>{{ client.code }} <span class="pill">{{ CLIENT_TYPES.get(client.client_type) }}</span>
+  <h1>{{ client.code }} <span class="pill">{{ CLIENT_TYPES.get(client.client_type) }}{% if client.type_note %}: {{ client.type_note }}{% endif %}</span>
     <span class="pill">{{ CLIENT_STATUSES.get(client.status) }}</span></h1>
   <div class="row">
     <a class="btn" href="/upload?client_id={{ client.id }}">Загрузить запись сессии</a>
@@ -81,6 +81,7 @@
       <div><label>Фаза работы</label><select name="phase">{{ opt(PHASES, client.phase) }}</select></div>
       <div><label>Дата начала</label><input type="date" name="started_on" value="{{ client.started_on or '' }}"></div>
     </div>
+    <label>Уточнение типа (для «Иное» — кто это)</label><input type="text" name="type_note" maxlength="200" value="{{ client.type_note }}">
     <label>Контекст</label><textarea name="context">{{ client.context }}</textarea>
     <label>Контракт</label><textarea name="contract">{{ client.contract }}</textarea>
     <label>Анкета / первичная беседа</label><textarea name="intake" style="min-height:140px">{{ client.intake }}</textarea>
