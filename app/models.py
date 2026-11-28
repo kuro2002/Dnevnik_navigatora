@@ -450,3 +450,38 @@ class ChatMessage(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+
+LIBRARIAN_MODES = {"rgsu": "РГСУ", "content": "Контент"}
+CONTENT_FORMATS = {"post": "Пост", "carousel": "Карусель", "article": "Статья"}
+
+
+class LibrarianRequest(Base):
+    """Запрос к Библиотекарю на ПК. Вопросы в режиме «РГСУ» собираются в ветку по thread_id."""
+    __tablename__ = "librarian_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mode: Mapped[str] = mapped_column(String(10))  # rgsu / content
+    project_id: Mapped[int] = mapped_column(Integer)
+    project_name: Mapped[str] = mapped_column(String(300), default="")
+    thread_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # id первого вопроса ветки
+    question: Mapped[str] = mapped_column(Text, default="")  # вопрос или тема
+    fmt: Mapped[str] = mapped_column(String(20), default="")
+    audience: Mapped[str] = mapped_column(String(300), default="")
+    remote_conversation_id: Mapped[str] = mapped_column(String(40), default="")
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued / running / done / error
+    title: Mapped[str] = mapped_column(String(300), default="")
+    answer: Mapped[str] = mapped_column(Text, default="")
+    sources_json: Mapped[str] = mapped_column(Text, default="[]")
+    notice: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+    @property
+    def sources(self) -> list:
+        import json
+        try:
+            return json.loads(self.sources_json or "[]")
+        except ValueError:
+            return []

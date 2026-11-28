@@ -24,7 +24,7 @@
   <label>О себе для роли «{{ r.name }}»</label>
   <textarea name="profile" placeholder="{% if role == 'nutritionist' %}Возраст, режим дня, сколько сессий в день, что сейчас с питанием и энергией, ограничения по здоровью…{% elif role == 'mentor' %}Стаж, подход, чего хочется в профессии, что сейчас трудно…{% else %}Ваш стиль, аудитория, что важно учитывать…{% endif %}">{{ profile }}</textarea>
   {% if r.clients %}</details>{% endif %}
-  <label>Ваше сообщение</label><textarea name="message" required style="min-height:110px"></textarea>
+  <label>Ваше сообщение</label><textarea name="message" required style="min-height:110px">{{ message }}</textarea>
   <label>Кто отвечает</label>
   <div class="checks">{% for k, v in analyzers.items() %}<label><input type="radio" name="analyzer" value="{{ k }}" {% if loop.first %}checked{% endif %}> {{ v }}</label>{% endfor %}</div>
   <p><button>Начать разговор</button></p>

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Библиотекарь — Дневник Навигатора{% endblock %}
+{% block content %}
+<h1>Библиотекарь</h1>
+<nav class="tabs">{% for k, v in modes.items() %}<a href="/librarian?mode={{ k }}" class="{% if k == mode %}on{% endif %}">{{ v }}</a>{% endfor %}</nav>
+{% if mode == 'rgsu' %}
+<p class="muted">Вопросы по проекту исследования: какие источники собраны, что в них сказано, чего не хватает. Библиотекарь отвечает только по своей базе и ничего в ней не меняет.</p>
+{% else %}
+<p class="muted">Черновик поста, карусели или статьи по книгам и статьям из проекта. В текст попадают только выводы с цитатой, найденной на странице PDF, и у каждого есть ссылка на источник.</p>
+{% endif %}
+{% if not configured %}
+<div class="card error">Библиотекарь пока не подключён. Задайте NAV_LIBRARIAN_URL и NAV_LIBRARIAN_TOKEN в настройках Дневника (подробно в README, раздел «Библиотекарь»).</div>
+{% elif problem %}
+<div class="card error">{{ problem }}</div>
+{% endif %}
+{% if projects %}
+<form method="post" action="/librarian/ask" class="card">
+  <input type="hidden" name="mode" value="{{ mode }}">
+  <label>Проект</label>
+  <select name="project_id" onchange="this.form.project_name.value=this.options[this.selectedIndex].text.split(' · ')[0]">
+  {% for p in projects %}<option value="{{ p.id }}" {% if p.id == project_id %}selected{% endif %}>{{ p.name }}{% if p.sources_total is not none %} · источников: {{ p.sources_total }}{% endif %}</option>{% endfor %}</select>
+  {% set chosen = (projects|selectattr('id', 'equalto', project_id)|first) or projects[0] %}
+  <input type="hidden" name="project_name" value="{{ chosen.name }}">
+  {% if mode == 'rgsu' %}
+  <label>Вопрос</label><textarea name="question" required minlength="3" style="min-height:90px" placeholder="Например: какие источники после 2015 года есть по гендерным аспектам в терапии?"></textarea>
+  {% else %}
+  <label>Тема</label><input name="question" required minlength="3" placeholder="Например: как дыхание помогает при тревоге">
+  <div class="grid">
+    <div><label>Формат</label><select name="fmt">{% for k, v in formats.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div><label>Для кого (необязательно)</label><input name="audience" placeholder="подписчики, клиенты, коллеги…"></div>
+  </div>
+  {% endif %}
+  <p><button>{% if mode == 'rgsu' %}Спросить{% else %}Написать черновик{% endif %}</button>
+  <span class="small muted">Ответ локальной модели может занять несколько минут.</span></p>
+</form>
+<p class="small muted">Загрузка PDF, поиск литературы и проверка покрытия темы делаются в самом Библиотекаре на ПК.</p>
+{% endif %}
+<h2>{% if mode == 'rgsu' %}Вопросы{% else %}Черновики{% endif %}</h2>
+<div class="card">
+{% if history %}<table>
+<tr><th>{% if mode == 'rgsu' %}Вопрос{% else %}Тема{% endif %}</th><th>Проект</th><th>Когда</th></tr>
+{% for x in history %}<tr><td><a href="/librarian/requests/{{ x.id }}">{{ x.title or x.question[:120] }}</a>{% if x.status == 'error' %} <span class="pill">ошибка</span>{% endif %}</td>
+<td class="small">{{ x.project_name }}</td><td class="small">{{ x.created_at|dt }}</td></tr>{% endfor %}
+</table>{% else %}<p class="muted">Пока пусто.</p>{% endif %}
+</div>
+{% endblock %}
