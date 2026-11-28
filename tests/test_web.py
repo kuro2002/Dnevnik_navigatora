@@ -493,3 +493,61 @@ def test_supervision_sheet_and_done(client):
                         transcript="текст")
     client.post(f"/sessions/{sid2}", data={"session_date": "2026-09-28", "do_differently": "Медленнее"})
     assert "Медленнее" in client.get("/supervision").text
+
+
+def test_voice_note_is_transcribed_into_field(client, monkeypatch):
+    from app.config import settings
+    from app.db import SessionLocal
+    from app.models import Session, VoiceNote
+    cid = make_client(client)
+    sid = make_session(client, cid)
+    page = client.get(f"/sessions/{sid}").text
+    assert "voice.js" in page and 'data-field="reflection"' in page and 'data-field="pro_growth"' in page
+    orig = jobs.run_voice_note
+    monkeypatch.setattr(jobs, "run_voice_note", lambda nid: orig(nid, transcriber=lambda p: "Надиктованная мысль"))
+    r = client.post(f"/sessions/{sid}/voice", data={"field": "reflection"},
+                    files={"audio": ("blob", b"webmdata", "audio/webm;codecs=opus")},
+                    headers={"Accept": "application/json"})
+    assert r.status_code == 200, r.text
+    note = r.json()
+    assert client.get(f"/voice/{note['id']}").json()["status"] == "done"
+    with SessionLocal() as db:
+        s = db.get(Session, sid)
+        assert s.reflection == "торопилась\nНадиктованная мысль"  # дописано, а не заменено
+        stored = db.get(VoiceNote, note["id"]).stored_name
+    assert stored.endswith(".webm") and not (settings.audio_dir / stored).exists()
+
+
+def test_voice_note_waits_for_pc_and_rejects_bad_input(client, monkeypatch):
+    from app.transcription import TranscriberUnavailable
+    from app.db import SessionLocal
+    from app.models import Session
+    cid = make_client(client)
+    sid = make_session(client, cid)
+    state = {"off": True}
+
+    def transcriber(path):
+        if state["off"]:
+            raise TranscriberUnavailable("Компьютер с транскрибатором недоступен")
+        return "Вопрос: как держать границы?"
+    orig = jobs.run_voice_note
+    monkeypatch.setattr(jobs, "run_voice_note", lambda nid: orig(nid, transcriber=transcriber))
+    r = client.post(f"/sessions/{sid}/voice", data={"field": "supervision_question"},
+                    files={"audio": ("note.m4a", b"....", "audio/mp4")}, follow_redirects=False)
+    assert r.status_code == 303
+    assert 'PENDING_VOICE = [{' in client.get(f"/sessions/{sid}").text
+    state["off"] = False
+    monkeypatch.setattr(jobs, "run_voice_note", lambda nid, transcriber=transcriber: orig(nid, transcriber=transcriber))
+    jobs.retry_queued_transcriptions()
+    with SessionLocal() as db:
+        assert db.get(Session, sid).supervision_question == "Вопрос: как держать границы?"
+    assert "PENDING_VOICE = []" in client.get(f"/sessions/{sid}").text
+    bad = client.post(f"/sessions/{sid}/voice", data={"field": "transcript"},
+                      files={"audio": ("a.mp3", b"..", "audio/mpeg")})
+    assert bad.status_code == 400
+    empty = client.post(f"/sessions/{sid}/voice", data={"field": "reflection"},
+                        files={"audio": ("a.mp3", b"", "audio/mpeg")})
+    assert empty.status_code == 400
+    doc = client.post(f"/sessions/{sid}/voice", data={"field": "reflection"},
+                      files={"audio": ("a.docx", b"PK", "application/octet-stream")})
+    assert doc.status_code == 400
