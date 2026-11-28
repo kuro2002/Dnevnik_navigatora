@@ -34,12 +34,14 @@
   <div class="step">
     <span class="step-n">3</span>
     <div class="step-body">
-      <label for="recording">Файл записи</label>
+      <label for="recording">Файлы записи — один или несколько</label>
       <label class="dropzone" for="recording">
         <input type="file" name="recording" id="recording" multiple
-               accept="audio/*,video/mp4,video/webm,.ogg,.opus,.m4a,.mp3,.wav,.flac,.txt">
-        <b>Нажмите, чтобы выбрать файл</b>
-        <span class="small muted">Аудио: mp3, m4a, ogg, opus, wav, flac, webm, mp4 — будет расшифровано.<br>
+               accept="audio/*,video/*,.ogg,.opus,.m4a,.mp3,.wav,.flac,.mov,.mkv,.avi,.txt">
+        <b>Нажмите, чтобы выбрать файлы</b>
+        <span class="small muted">Если сессия записана в нескольких файлах, выберите их все сразу (с Ctrl или Shift) —
+        они встанут по порядку номеров в имени файла. Части можно добавить и потом, на странице сессии.<br>
+        Аудио: mp3, m4a, ogg, opus, wav, flac. Видео: mp4, mov, mkv, avi, webm — берётся только звук.<br>
         Или готовая расшифровка в .txt.</span>
         <span class="small" id="picked"></span>
       </label>
@@ -66,7 +68,10 @@
 <script>
 document.getElementById('recording').addEventListener('change', function () {
   var names = Array.prototype.map.call(this.files, function (f) { return f.name; });
-  document.getElementById('picked').textContent = names.length ? 'Выбрано: ' + names.join(', ') : '';
+  names.sort(function (a, b) { return a.localeCompare(b, 'ru', {numeric: true}); });
+  document.getElementById('picked').textContent = !names.length ? '' :
+    names.length === 1 ? 'Выбрано: ' + names[0] :
+    'Выбрано ' + names.length + ' части: ' + names.map(function (n, i) { return (i + 1) + ') ' + n; }).join(', ');
 });
 </script>
 {% endblock %}

@@ -5,16 +5,33 @@
 {% if error %}<div class="error">{{ error }}</div>{% endif %}
 <form method="post" action="/clients" class="card">
   <div class="grid">
-    <div><label>Шифр (без имени и фамилии)</label><input type="text" name="code" placeholder="К-014" required></div>
-    <div><label>Тип</label><select name="client_type">{{ opt(CLIENT_TYPES, 'adult') }}</select></div>
-    <div><label>Статус</label><select name="status">{{ opt(CLIENT_STATUSES, 'active') }}</select></div>
-    <div><label>Дата начала работы</label><input type="date" name="started_on"></div>
+    <div><label>Шифр (без имени и фамилии)</label><input type="text" name="code" placeholder="К-014" maxlength="32" required value="{{ form.get('code', '') }}">
+      <p class="small muted">Буквы, цифры, дефис или точка, без пробелов. Например: К-014, АН-пара, Гр.3.</p></div>
+    <div><label>Тип</label><select name="client_type" id="client_type">{{ opt(CLIENT_TYPES, form.get('client_type') or 'adult') }}</select>
+      <p class="small muted">От типа зависит, на что разбор сессии обращает внимание.</p></div>
+    <div><label>Статус</label><select name="status">{{ opt(CLIENT_STATUSES, form.get('status') or 'active') }}</select></div>
+    <div><label>Дата начала работы</label><input type="date" name="started_on" value="{{ form.get('started_on', '') }}"></div>
   </div>
-  <label>Контекст (личная терапия / кризис / долгосрочная работа)</label><textarea name="context"></textarea>
-  <label>Запрос клиента — его словами</label><textarea name="goal_words"></textarea>
-  <label>Перевод на язык процесса</label><textarea name="goal_process"></textarea>
-  <p class="small muted">Отдельные запросы родителя и подростка, партнёров и глубинный запрос можно добавить в карточке.</p>
+  <div id="type_note_box">
+    <label>Уточнение типа (для «Иное» — кто это: семья из трёх человек, сиблинги и т.п.)</label>
+    <input type="text" name="type_note" maxlength="200" value="{{ form.get('type_note', '') }}">
+  </div>
+  <details class="step-extra"{% if form.get('context') or form.get('goal_words') or form.get('goal_process') %} open{% endif %}>
+    <summary>Контекст и запрос — необязательно, можно заполнить позже</summary>
+    <p class="small muted">Всё это обычно звучит на первой встрече, поэтому сейчас эти поля можно оставить пустыми.</p>
+    <label>Контекст (личная терапия / кризис / долгосрочная работа)</label><textarea name="context">{{ form.get('context', '') }}</textarea>
+    <label>Запрос клиента — его словами</label><textarea name="goal_words">{{ form.get('goal_words', '') }}</textarea>
+    <label>Перевод на язык процесса</label><textarea name="goal_process">{{ form.get('goal_process', '') }}</textarea>
+    <p class="small muted">Отдельные запросы участников (партнёров, родителя и подростка, участников группы) и глубинный запрос можно добавить в карточке.</p>
+  </details>
   <input type="hidden" name="phase" value="">
   <p><button>Создать</button></p>
 </form>
+<script>
+(function () {
+  var sel = document.getElementById('client_type'), box = document.getElementById('type_note_box');
+  function sync() { box.style.display = (sel.value === 'other' || box.querySelector('input').value) ? '' : 'none'; }
+  sel.addEventListener('change', sync); sync();
+})();
+</script>
 {% endblock %}
