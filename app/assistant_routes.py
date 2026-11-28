@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session as DB
 
 from . import assistants
 from .db import get_db
-from .models import ChatMessage, Client, Conversation, Session, now
+from .models import ChatMessage, Client, Conversation, LibrarianRequest, Session, now
 from .routes import back, get_or_404, render, s
 
 router = APIRouter()
@@ -30,7 +30,8 @@ def assistants_home(request: Request, db: DB = Depends(get_db)):
 
 @router.get("/assistants/new")
 def assistant_new(request: Request, role: str = "supervisor", client_id: int | None = None,
-                  session_id: int | None = None, db: DB = Depends(get_db)):
+                  session_id: int | None = None, librarian: int | None = None,
+                  db: DB = Depends(get_db)):
     if role not in assistants.ROLES:
         role = "supervisor"
     ses = db.get(Session, session_id) if session_id else None
@@ -41,7 +42,29 @@ def assistant_new(request: Request, role: str = "supervisor", client_id: int | N
                   clients=clients, client_id=client_id, sessions=_all_sessions(db),
                   chosen={session_id} if session_id else set(),
                   analyzers=assistants.ASSISTANT_ANALYZERS,
-                  profile=assistants.get_profile(db, role))
+                  profile=assistants.get_profile(db, role),
+                  message=_from_librarian(db, librarian, role))
+
+
+def _from_librarian(db: DB, rid: int | None, role: str) -> str:
+    """Готовое первое сообщение по ответу Библиотекаря."""
+    req = db.get(LibrarianRequest, rid) if rid else None
+    if req is None or not req.answer:
+        return ""
+    lines = []
+    for src in req.sources:
+        if isinstance(src, dict):
+            who = ", ".join(src.get("authors", [])[:2])
+            lines.append(f"[{src.get('n')}] {who} {src.get('year') or ''} — {src.get('source_title')}, "
+                         f"с. {src.get('pdf_page')}: «{src.get('quote')}»")
+    sources = ("\n\nИсточники:\n" + "\n".join(lines)) if lines else ""
+    if role == "copywriter":
+        head = ("Доработай черновик: сделай живее и под мой стиль, но не добавляй фактов и не убирай "
+                "ссылки [n] на источники.")
+    else:
+        head = f"Библиотекарь ответил на мой вопрос «{req.question}». Помоги разобраться, что из этого следует для моей работы."
+    title = f"{req.title}\n\n" if req.title else ""
+    return f"{head}\n\n{title}{req.answer}{sources}"
 
 
 @router.post("/assistants/new")

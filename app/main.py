@@ -95,6 +95,8 @@ def create_app(start_background: bool = True) -> FastAPI:
     from .assistant_routes import router as assistant_router
     app.include_router(router)
     app.include_router(assistant_router)
+    from .librarian_routes import router as librarian_router
+    app.include_router(librarian_router)
     return app
 
 

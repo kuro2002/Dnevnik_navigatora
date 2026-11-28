@@ -34,6 +34,11 @@ class Settings:
     asr_retry_minutes: int = field(default_factory=lambda: int(_env("ASR_RETRY_MINUTES", "10")))
     ffmpeg: str = field(default_factory=lambda: _env("FFMPEG", "ffmpeg"))
 
+    # Библиотекарь (literature-analyzer) на ПК психолога, адрес в Tailscale через tailscale serve
+    librarian_url: str = field(default_factory=lambda: _env("LIBRARIAN_URL", ""))
+    librarian_token: str = field(default_factory=lambda: _env("LIBRARIAN_TOKEN", ""))
+    librarian_timeout: int = field(default_factory=lambda: int(_env("LIBRARIAN_TIMEOUT", "600")))
+
     chunk_chars: int = field(default_factory=lambda: int(_env("CHUNK_CHARS", "24000")))
 
     @property
