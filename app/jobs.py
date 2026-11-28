@@ -11,7 +11,7 @@ from .analysis.backends import AnalyzerUnavailable, get_backend
 from .analysis.prompts import DYNAMICS_PROMPT_VERSION, PROMPT_VERSION
 from .config import settings
 from .db import SessionLocal
-from .models import Analysis, AudioFile, Client, Session, now
+from .models import SESSION_AI_FIELDS, SESSION_SELF_FIELDS, Analysis, AudioFile, Client, Session, VoiceNote, now
 from .transcription import TranscriberUnavailable, transcribe_file
 
 log = logging.getLogger("navigator.jobs")
@@ -127,14 +127,50 @@ def append_parts_in_order(db, s: Session) -> None:
         af.appended = True
 
 
+# Поля сессии, которые можно надиктовать голосом.
+VOICE_FIELDS = {"synopsis": "Синопсис", **SESSION_AI_FIELDS, **SESSION_SELF_FIELDS}
+
+
+def run_voice_note(note_id: int, transcriber=transcribe_file) -> None:
+    """Расшифровывает голосовую заметку и дописывает текст в её поле сессии."""
+    with _lock:
+        db = SessionLocal()
+        try:
+            note = db.get(VoiceNote, note_id)
+            if note is None or note.status == "done":
+                return
+            note.status, note.error = "running", ""
+            db.commit()
+            path = settings.audio_dir / note.stored_name
+            try:
+                note.text = transcriber(path).strip()
+                s = note.session
+                current = getattr(s, note.field) or ""
+                sep = "\n" if current.strip() else ""
+                setattr(s, note.field, current.rstrip() + sep + note.text)
+                note.status = "done"
+                path.unlink(missing_ok=True)  # сам голос после расшифровки не храним
+            except TranscriberUnavailable as e:
+                note.status, note.error = "queued", str(e)
+            except Exception as e:  # noqa: BLE001
+                log.exception("voice note %s failed", note_id)
+                note.status, note.error = "error", f"{type(e).__name__}: {e}"
+            db.commit()
+        finally:
+            db.close()
+
+
 def retry_queued_transcriptions() -> None:
     db = SessionLocal()
     try:
         ids = [a.id for a in db.query(AudioFile).filter(AudioFile.status == "queued").all()]
+        notes = [n.id for n in db.query(VoiceNote).filter(VoiceNote.status == "queued").all()]
     finally:
         db.close()
     for i in ids:
         run_transcription(i)
+    for i in notes:
+        run_voice_note(i)
 
 
 def start_retry_loop() -> threading.Thread:
