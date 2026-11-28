@@ -40,13 +40,30 @@
   <tr><th></th><th>Поле</th><th>Сейчас в записи</th><th>Предлагает разбор</th></tr>
   <tr><td><input type="checkbox" name="take" value="synopsis" {% if result.synopsis and not a.session.synopsis %}checked{% endif %}></td>
       <td>Синопсис</td><td class="small">{{ a.session.synopsis }}</td><td class="small">{{ result.synopsis }}</td></tr>
-  {% for key, label in SESSION_TEXT_FIELDS.items() %}{% set proposed = result.fields.get(key, '') %}
+  {% for group, fields, values in [('Про клиента', SESSION_TEXT_FIELDS, result.fields), ('Про меня как специалиста', SESSION_PRO_FIELDS, result.get('pro_fields', {}))] %}
+  <tr><th colspan="4">{{ group }}</th></tr>
+  {% for key, label in fields.items() %}{% set proposed = values.get(key, '') %}
   {% if proposed %}<tr><td><input type="checkbox" name="take" value="{{ key }}" {% if not a.session[key] %}checked{% endif %}></td>
       <td>{{ label }}</td><td class="small">{{ a.session[key] }}</td><td class="small">{{ proposed }}</td></tr>{% endif %}
-  {% endfor %}
+  {% endfor %}{% endfor %}
   </table>
   <p><button>Перенести выбранное</button></p>
 </form>
+{% set card = result.get('client_card', {}) %}
+{% if card.get('context') or card.get('request_words') %}
+<form method="post" action="/analyses/{{ a.id }}/apply_client" class="card">
+  <h2 style="margin-top:0">Перенести в карточку клиента</h2>
+  <p class="small muted">Разбор нашёл в записи контекст и запрос. Их не нужно заполнять руками: отметьте, что взять.</p>
+  <table>
+  {% if card.get('context') %}<tr><td><input type="checkbox" name="take" value="context" {% if not a.client.context %}checked{% endif %}></td>
+    <td>Контекст</td><td class="small">{{ a.client.context }}</td><td class="small">{{ card.context }}</td></tr>{% endif %}
+  {% if card.get('request_words') %}<tr><td><input type="checkbox" name="take" value="request" {% if not a.client.goals %}checked{% endif %}></td>
+    <td>Запрос (новый)</td><td class="small">{% for g in a.client.goals %}«{{ g.words }}»{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+    <td class="small">«{{ card.request_words }}»{% if card.get('request_process') %}<br>На языке процесса: {{ card.request_process }}{% endif %}</td></tr>{% endif %}
+  </table>
+  <p><button>Перенести в карточку</button></p>
+</form>
+{% endif %}
 {% endif %}
 <details class="card"><summary class="small">Исходный ответ модели</summary><pre class="export">{{ a.raw_text }}</pre></details>
 {% endif %}

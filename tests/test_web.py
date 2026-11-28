@@ -13,7 +13,12 @@ SESSION_ANSWER = {
                       "evidence": "«Давайте попробуем...»", "possible_meaning": "спешка",
                       "alternative": "клиентка сама просила совет", "question": "Что было бы, если подождать?"}],
     "clarifying_questions": ["Какая шкала была названа в начале?"],
+    "client_card": {"context": "Кризис после расставания", "request_words": "Перестать плакать по вечерам",
+                    "request_process": "Снизить интенсивность горевания"},
 }
+PRO_ANSWER = json.dumps({"pro_fields": {"pro_strengths": "Выдержала паузу",
+                                        "pro_alliance": "Возможно, контрперенос: желание спасти"}},
+                        ensure_ascii=False)
 
 
 def make_client(c, code="К-014"):
@@ -85,7 +90,7 @@ def test_session_requires_explicit_date(client):
 def test_session_analysis_and_apply(client, monkeypatch):
     cid = make_client(client)
     sid = make_session(client, cid)
-    fake = FakeBackend([json.dumps(SESSION_ANSWER, ensure_ascii=False)])
+    fake = FakeBackend([json.dumps(SESSION_ANSWER, ensure_ascii=False), PRO_ANSWER])
     monkeypatch.setattr(jobs, "get_backend", lambda name: fake)
     r = client.post(f"/sessions/{sid}/analyze/ollama", follow_redirects=False)
     assert r.status_code == 303
@@ -327,7 +332,7 @@ def test_client_type_reaches_the_model(client, monkeypatch):
     r = client.post("/clients", data={"code": "П-1", "client_type": "couple"}, follow_redirects=False)
     cid = int(r.headers["location"].rsplit("/", 1)[1])
     sid = make_session(client, cid)
-    fake = FakeBackend([json.dumps(SESSION_ANSWER, ensure_ascii=False)])
+    fake = FakeBackend([json.dumps(SESSION_ANSWER, ensure_ascii=False), PRO_ANSWER])
     monkeypatch.setattr(jobs, "get_backend", lambda name: fake)
     client.post(f"/sessions/{sid}/analyze/ollama")
     user_prompt = fake.calls[0][1]
@@ -339,3 +344,77 @@ def test_new_client_form_marks_context_optional(client):
     assert "необязательно" in page and "Иное" in page and "Группа" in page
     # без контекста и запроса клиент создаётся
     assert client.post("/clients", data={"code": "К-100"}, follow_redirects=False).status_code == 303
+
+
+def _analyzed_session(client, monkeypatch):
+    cid = make_client(client)
+    sid = make_session(client, cid)
+    fake = FakeBackend([json.dumps(SESSION_ANSWER, ensure_ascii=False), PRO_ANSWER])
+    monkeypatch.setattr(jobs, "get_backend", lambda name: fake)
+    client.post(f"/sessions/{sid}/analyze/ollama")
+    from app.db import SessionLocal
+    from app.models import Analysis
+    with SessionLocal() as db:
+        aid = db.query(Analysis).one().id
+    return cid, sid, aid
+
+
+def test_specialist_block_is_applied_and_shown(client, monkeypatch):
+    cid, sid, aid = _analyzed_session(client, monkeypatch)
+    page = client.get(f"/analyses/{aid}").text
+    assert "Про меня как специалиста" in page and "Выдержала паузу" in page
+    client.post(f"/analyses/{aid}/apply", data={"take": ["pro_strengths", "pro_alliance"]})
+    from app.db import SessionLocal
+    from app.models import Session
+    with SessionLocal() as db:
+        s = db.get(Session, sid)
+        assert s.pro_strengths == "Выдержала паузу" and "контрперенос" in s.pro_alliance
+    page = client.get(f"/sessions/{sid}").text
+    assert "Мои сильные стороны в этой сессии" in page and "Выдержала паузу" in page
+    # поля сохраняются формой сессии
+    client.post(f"/sessions/{sid}", data={"session_date": "2026-09-21", "pro_growth": "Больше пауз"})
+    with SessionLocal() as db:
+        assert db.get(Session, sid).pro_growth == "Больше пауз"
+
+
+def test_client_card_filled_from_recording(client, monkeypatch):
+    cid, sid, aid = _analyzed_session(client, monkeypatch)
+    page = client.get(f"/analyses/{aid}").text
+    assert "Перенести в карточку клиента" in page and "Кризис после расставания" in page
+    client.post(f"/analyses/{aid}/apply_client", data={"take": ["context", "request"]})
+    page = client.get(f"/clients/{cid}").text
+    assert "Кризис после расставания" in page and "Перестать плакать по вечерам" in page
+    assert "Снизить интенсивность горевания" in page
+
+
+def test_claude_export_asks_for_whole_analysis(client):
+    cid = make_client(client)
+    sid = make_session(client, cid)
+    r = client.post(f"/sessions/{sid}/analyze/claude", follow_redirects=False)
+    page = client.get(r.headers["location"]).text
+    assert "pro_fields" in page and "client_card" in page and "Формат работы" in page
+
+
+def test_session_print(client, monkeypatch):
+    cid, sid, aid = _analyzed_session(client, monkeypatch)
+    client.post(f"/analyses/{aid}/apply", data={"take": ["focus", "pro_strengths"]})
+    page = client.get(f"/sessions/{sid}/print").text
+    assert "Печать / PDF" in page and "Привязанность" in page and "Выдержала паузу" in page
+    assert "торопилась" in page  # рефлексия из блока «Для меня»
+
+
+def test_supervision_sheet_and_done(client):
+    cid = make_client(client)
+    sid = make_session(client, cid)
+    client.post(f"/sessions/{sid}", data={"session_date": "2026-09-21",
+                                          "supervision_question": "Как не спасать клиентку?"})
+    page = client.get("/supervision").text
+    assert "Как не спасать клиентку?" in page and "К-014" in page and "не отмечена" in page
+    client.post("/supervision/done", data={"date": "2026-09-25"})
+    page = client.get("/supervision").text
+    assert "25.09.2026" in page and "Как не спасать клиентку?" not in page
+    # сессия после супервизии попадает в новый список
+    sid2 = make_session(client, cid, number="2", session_date="2026-09-28",
+                        transcript="текст")
+    client.post(f"/sessions/{sid2}", data={"session_date": "2026-09-28", "do_differently": "Медленнее"})
+    assert "Медленнее" in client.get("/supervision").text

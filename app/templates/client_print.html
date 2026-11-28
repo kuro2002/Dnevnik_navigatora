@@ -24,7 +24,7 @@
 <div class="card">
   <h3>№{{ x.number }} · {{ x.session_date|d }}{% if x.method_labels %} · {{ x.method_labels }}{% endif %} <span class="pill">{{ REVIEW_STATUSES.get(x.review_status) }}</span></h3>
   {% if x.synopsis %}<p>{{ x.synopsis }}</p>{% endif %}
-  <table>{% for key, label in SESSION_TEXT_FIELDS.items() %}{% if x[key] %}<tr><th style="width:30%">{{ label }}</th><td>{{ x[key] }}</td></tr>{% endif %}{% endfor %}
+  <table>{% for key, label in SESSION_AI_FIELDS.items() %}{% if x[key] %}<tr><th style="width:30%">{{ label }}</th><td>{{ x[key] }}</td></tr>{% endif %}{% endfor %}
   {% for key, label in SESSION_SELF_FIELDS.items() %}{% if x[key] %}<tr><th>{{ label }}</th><td>{{ x[key] }}</td></tr>{% endif %}{% endfor %}</table>
   {% if transcripts and x.transcript %}<details open><summary>Транскрипт</summary><pre class="export" style="max-height:none">{{ x.transcript }}</pre></details>{% endif %}
 </div>

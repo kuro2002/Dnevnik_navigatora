@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from ..models import SESSION_TEXT_FIELDS
+from ..models import SESSION_PRO_FIELDS, SESSION_TEXT_FIELDS
 from . import prompts
 from .backends import LLMBackend
 
@@ -44,7 +44,18 @@ def _as_str(v) -> str:
 def normalize_session_result(data: dict) -> dict:
     """Приводит ответ к единому формату, чтобы разборы разных моделей были сравнимы."""
     fields_in = data.get("fields") or {}
+    if not isinstance(fields_in, dict):
+        fields_in = {}
     fields = {k: _as_str(fields_in.get(k, "")) for k in SESSION_TEXT_FIELDS}
+    # Блок про специалиста; модели иногда кладут его внутрь fields — берём и оттуда.
+    pro_in = data.get("pro_fields") or {}
+    if not isinstance(pro_in, dict):
+        pro_in = {}
+    pro = {k: _as_str(pro_in.get(k) or fields_in.get(k, "")) for k in SESSION_PRO_FIELDS}
+    card_in = data.get("client_card") or {}
+    if not isinstance(card_in, dict):
+        card_in = {}
+    card = {k: _as_str(card_in.get(k, "")) for k in ("context", "request_words", "request_process")}
     obs = []
     for o in _as_list(data.get("observations")):
         if isinstance(o, dict):
@@ -56,6 +67,8 @@ def normalize_session_result(data: dict) -> dict:
     return {
         "synopsis": _as_str(data.get("synopsis")),
         "fields": fields,
+        "pro_fields": pro,
+        "client_card": card,
         "methods_observed": [
             {"method": _as_str(m.get("method")), "evidence": _as_str(m.get("evidence"))}
             if isinstance(m, dict) else {"method": _as_str(m), "evidence": ""}
@@ -130,10 +143,12 @@ def previous_sessions(session, limit: int = 2):
     return prev[-limit:]
 
 
-def build_session_prompt(session, transcript: str | None = None, notes: str | None = None):
-    """Возвращает (system, user) для разбора сессии."""
+def build_session_prompt(session, transcript: str | None = None, notes: str | None = None,
+                         system: str | None = None):
+    """Возвращает (system, user) для разбора сессии. По умолчанию — весь разбор одним
+    запросом (так его получает Claude при ручном обмене)."""
     body = notes if notes is not None else (transcript if transcript is not None else session.transcript)
-    return (prompts.session_system_prompt(),
+    return (system or prompts.combined_system_prompt(),
             prompts.session_user_prompt(session, body, is_notes=notes is not None,
                                         previous_sessions=previous_sessions(session)))
 
@@ -153,9 +168,20 @@ def analyze_session(session, backend: LLMBackend, chunk_chars: int) -> tuple[dic
                                     prompts.chunk_user_prompt(i, len(chunks), ch), want_json=False)
             parts.append(f"--- Часть {i} из {len(chunks)} ---\n{part.strip()}")
         notes = "\n\n".join(parts)
-    system, user = build_session_prompt(session, notes=notes) if notes else build_session_prompt(session)
-    raw = backend.complete(system, user, want_json=True)
-    return normalize_session_result(extract_json(raw)), raw
+    # Два запроса: карточка про клиента, затем блок про специалиста.
+    _, user = build_session_prompt(session, notes=notes)
+    raw = backend.complete(prompts.session_system_prompt(), user, want_json=True)
+    data = extract_json(raw)
+    try:
+        raw_pro = backend.complete(prompts.pro_system_prompt(), user, want_json=True)
+        data["pro_fields"] = extract_json(raw_pro).get("pro_fields") or {}
+        raw = raw + "\n\n--- Блок про специалиста ---\n" + raw_pro
+    except (ValueError, json.JSONDecodeError) as e:
+        data.setdefault("gaps", [])
+        if not isinstance(data["gaps"], list):
+            data["gaps"] = [data["gaps"]]
+        data["gaps"].append(f"Блок «про меня как специалиста» не разобран: {e}. Повторите разбор.")
+    return normalize_session_result(data), raw
 
 
 def build_dynamics_prompt(client, sessions):
