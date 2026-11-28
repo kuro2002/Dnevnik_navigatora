@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import opt, status_pill, session_result, voice %}
-{% block title %}{{ client.code }} №{{ s.number }} — Дневник Навигатора<script>window.PENDING_VOICE = {{ pending_voice|tojson }};</script>
-<script src="/static/voice.js"></script>
-{% endblock %}
+{% block title %}{{ client.code }} №{{ s.number }} — Дневник Навигатора{% endblock %}
 {% block content %}
 <p><a href="/clients/{{ client.id }}?tab=sessions">← {{ client.code }}</a></p>
 <div class="row" style="justify-content:space-between">
@@ -13,7 +11,9 @@
 </div>
 
 {% set pending = s.audio_files|selectattr('status','in',['queued','running'])|list %}
-{% if pending %}<div class="note">Запись расшифровывается{% for af in pending %}{% if af.error %} — {{ af.error }}{% endif %}{% endfor %}. Текст появится в транскрипте; обновите страницу через несколько минут.</div>{% endif %}
+{% if flash %}<div class="error">{{ flash }}</div>{% endif %}
+{% if pending %}<div class="note">Запись расшифровывается{% for af in pending %}{% if af.error %} — {{ af.error }}{% endif %}{% endfor %}. Страница обновится сама, когда текст будет готов. Поле транскрипта пока заблокировано.</div>{% endif %}
+<div class="note" id="fresh" hidden>Расшифровка или разбор готовы. Сохраните свои изменения — новый текст не затрётся — и <a href="">обновите страницу</a>.</div>
 {% if not s.transcript.strip() %}{% include "_audio.html" %}{% endif %}
 
 <div class="card" id="analyses">
@@ -43,7 +43,8 @@
   {% endif %}
 </div>
 
-<form method="post" action="/sessions/{{ s.id }}" data-voice-session="{{ s.id }}">
+<form method="post" action="/sessions/{{ s.id }}" id="session-form" data-voice-session="{{ s.id }}">
+<input type="hidden" name="_orig" value="{{ orig }}">
 <div class="cols">
 <div class="card">
   <h2 style="margin-top:0">Запись сессии: про клиента</h2>
@@ -90,7 +91,7 @@
 </div>
 <div class="card">
   <h2 style="margin-top:0">Транскрипт</h2>
-  <textarea name="transcript" class="tall">{{ s.transcript }}</textarea>
+  <textarea name="transcript" class="tall" {% if pending %}readonly title="Идёт расшифровка — поле откроется, когда текст будет готов"{% endif %}>{{ s.transcript }}</textarea>
   <p class="row"><button>Сохранить</button></p>
 </div>
 </form>
@@ -119,4 +120,36 @@
 </details>
 <script>window.PENDING_VOICE = {{ pending_voice|tojson }};</script>
 <script src="/static/voice.js"></script>
+{% if status.pending_audio or status.pending_analyses %}
+<script>
+(function () {
+  var version = {{ status.version|tojson }}, dirty = false;
+  var form = document.getElementById('session-form');
+  // Голосовой ввод вставляет текст программно, без события input, поэтому
+  // сравниваем текущие значения полей с теми, что были при открытии страницы.
+  function snapshot() {
+    return Array.prototype.map.call(form.elements, function (el) {
+      return el.type === 'checkbox' ? String(el.checked) : (el.value || '');
+    }).join('\u0001');
+  }
+  var initial = snapshot();
+  form.addEventListener('input', function () { dirty = true; });
+  form.addEventListener('submit', function () { dirty = false; initial = snapshot(); });
+  function isDirty() { return dirty || snapshot() !== initial; }
+  function poll() {
+    fetch('/sessions/{{ s.id }}/status', {credentials: 'same-origin'})
+      .then(function (r) { return r.json(); })
+      .then(function (st) {
+        if (st.version !== version) {
+          if (!isDirty()) { location.reload(); return; }
+          document.getElementById('fresh').hidden = false;
+        }
+        if (st.pending_audio || st.pending_analyses || st.version === version) setTimeout(poll, 10000);
+      })
+      .catch(function () { setTimeout(poll, 30000); });
+  }
+  setTimeout(poll, 10000);
+})();
+</script>
+{% endif %}
 {% endblock %}
