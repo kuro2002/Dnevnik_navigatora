@@ -42,13 +42,29 @@ ADDED_COLUMNS = [
     ("audio_files", "text", "TEXT NOT NULL DEFAULT ''"),
     ("audio_files", "appended", "BOOLEAN NOT NULL DEFAULT 0"),
     ("audio_files", "media_deleted", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("sessions", "homework", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "anamnesis", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "beyond_psychology", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "interventions_effect", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "progress", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "pro_strengths", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "pro_value", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "pro_anchors", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "pro_growth", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "pro_alliance", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "pro_identity", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "pro_recommendations", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "pro_case", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 
 def upgrade_schema(engine) -> None:
     insp = inspect(engine)
+    tables = set(insp.get_table_names())
     with engine.begin() as conn:
         for table, column, ddl in ADDED_COLUMNS:
+            if table not in tables:
+                continue
             existing = {c["name"] for c in insp.get_columns(table)}
             if column in existing:
                 continue

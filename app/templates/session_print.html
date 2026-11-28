@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ client.code }} №{{ s.number }} — печать{% endblock %}
+{% block content %}
+<p class="noprint row"><a href="/sessions/{{ s.id }}">← К сессии</a><button type="button" onclick="window.print()">Печать / PDF</button></p>
+<h1>{{ client.code }} · сессия №{{ s.number }} · {{ s.session_date|d }}</h1>
+<p class="muted">{{ CLIENT_TYPES.get(client.client_type) }}{% if client.type_note %} ({{ client.type_note }}){% endif %}{% if s.method_labels %} · {{ s.method_labels }}{% endif %}{% if s.duration_min %} · {{ s.duration_min }} мин{% endif %} · {{ REVIEW_STATUSES.get(s.review_status) }} · сформировано {{ today|d }}</p>
+{% if s.synopsis %}<h2>Синопсис</h2><p>{{ s.synopsis }}</p>{% endif %}
+{% for title, fields in [('Про клиента', SESSION_TEXT_FIELDS), ('Про меня как специалиста', SESSION_PRO_FIELDS), ('Для меня', SESSION_SELF_FIELDS)] %}
+<h2>{{ title }}</h2>
+<table>{% for key, label in fields.items() %}{% if s[key] %}<tr><th style="width:30%">{{ label }}</th><td style="white-space:pre-wrap">{{ s[key] }}</td></tr>{% endif %}{% endfor %}</table>
+{% endfor %}
+{% endblock %}

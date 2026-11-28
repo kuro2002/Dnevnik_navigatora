@@ -49,25 +49,44 @@ def _fake_session(transcript):
     return ses
 
 
-def test_analyze_session_single_call():
-    be = FakeBackend([json.dumps({"synopsis": "s", "fields": {"focus": "f"}})])
+PRO = json.dumps({"pro_fields": {"pro_strengths": "точно отразила чувство"}}, ensure_ascii=False)
+
+
+def test_analyze_session_two_calls_client_then_specialist():
+    be = FakeBackend([json.dumps({"synopsis": "s", "fields": {"focus": "f"},
+                                  "client_card": {"request_words": "хочу спать"}}, ensure_ascii=False), PRO])
     result, raw = pipeline.analyze_session(_fake_session("Клиент: привет"), be, 10_000)
     assert result["synopsis"] == "s"
-    assert len(be.calls) == 1
+    assert result["pro_fields"]["pro_strengths"] == "точно отразила чувство"
+    assert result["client_card"]["request_words"] == "хочу спать"
+    assert len(be.calls) == 2
     system, user, want_json = be.calls[0]
     assert "К-001" in user and "21.09.2026" in user and "ACT" in user and "торопилась" in user
-    assert want_json
+    assert want_json and "client_card" in system and "pro_fields" not in system
+    assert "pro_fields" in be.calls[1][0] and be.calls[1][1] == user
+
+
+def test_specialist_block_failure_keeps_client_part():
+    be = FakeBackend([json.dumps({"synopsis": "s"}), "не json"])
+    result, _ = pipeline.analyze_session(_fake_session("Клиент: привет"), be, 10_000)
+    assert result["synopsis"] == "s"
+    assert any("про меня как специалиста" in g for g in result["gaps"])
+
+
+def test_pro_fields_found_inside_fields():
+    r = pipeline.normalize_session_result({"fields": {"pro_growth": "идея"}})
+    assert r["pro_fields"]["pro_growth"] == "идея"
 
 
 def test_analyze_session_chunks_long_transcript():
     transcript = "\n".join("реплика " + "x" * 90 for _ in range(30))
     n_chunks = len(pipeline.split_text(transcript, 1000))
     assert n_chunks > 1
-    be = FakeBackend([f"конспект {i}" for i in range(n_chunks)] + [json.dumps({"synopsis": "итог"})])
+    be = FakeBackend([f"конспект {i}" for i in range(n_chunks)] + [json.dumps({"synopsis": "итог"}), PRO])
     result, _ = pipeline.analyze_session(_fake_session(transcript), be, 1000)
-    assert len(be.calls) == n_chunks + 1
-    assert all(not c[2] for c in be.calls[:-1])
-    assert "конспект" in be.calls[-1][1]
+    assert len(be.calls) == n_chunks + 2
+    assert all(not c[2] for c in be.calls[:-2])
+    assert "конспект" in be.calls[-2][1] and "конспект" in be.calls[-1][1]
     assert result["synopsis"] == "итог"
 
 

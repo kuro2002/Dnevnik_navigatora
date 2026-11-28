@@ -19,7 +19,7 @@ from .analysis import pipeline
 from .config import settings
 from .db import get_db
 from .models import (
-    ANALYZERS, METHODS, SESSION_SELF_FIELDS, SESSION_TEXT_FIELDS, Analysis, AudioFile, Client,
+    ANALYZERS, METHODS, SESSION_AI_FIELDS, SESSION_SELF_FIELDS, AppSetting, Analysis, AudioFile, Client,
     ClientEvent, Goal, Hypothesis, Marker, Measurement, Session, PHASES, CLIENT_STATUSES,
     CLIENT_TYPES, MEDIA_EXT,
 )
@@ -392,9 +392,9 @@ def session_view(sid: int, request: Request, db: DB = Depends(get_db)):
                   orig=json.dumps(field_hashes(ses)), flash=flash, status=session_status(ses))
 
 
-EDITABLE_FIELDS = ("synopsis", "transcript", *SESSION_TEXT_FIELDS, *SESSION_SELF_FIELDS)
+EDITABLE_FIELDS = ("synopsis", "transcript", *SESSION_AI_FIELDS, *SESSION_SELF_FIELDS)
 FIELD_LABELS = {"synopsis": "Синопсис", "transcript": "Транскрипт",
-                **SESSION_TEXT_FIELDS, **SESSION_SELF_FIELDS}
+                **SESSION_AI_FIELDS, **SESSION_SELF_FIELDS}
 CONFLICT_MARK = "\n\n===== Ваша правка, сделанная поверх устаревшей версии страницы =====\n"
 
 
@@ -603,15 +603,38 @@ async def analysis_apply(aid: int, request: Request, db: DB = Depends(get_db)):
     ses = a.session
     if "synopsis" in chosen:
         ses.synopsis = result.get("synopsis", "")
-    for key in SESSION_TEXT_FIELDS:
+    proposed = {**result.get("fields", {}), **result.get("pro_fields", {})}
+    for key in SESSION_AI_FIELDS:
         if key in chosen:
-            setattr(ses, key, result["fields"].get(key, ""))
+            setattr(ses, key, proposed.get(key, ""))
     if chosen:
         a.applied = True
         if ses.review_status == "draft":
             ses.review_status = "review"
     db.commit()
     return back(f"/sessions/{ses.id}")
+
+
+@router.post("/analyses/{aid}/apply_client")
+async def analysis_apply_client(aid: int, request: Request, db: DB = Depends(get_db)):
+    """Переносит в карточку клиента контекст и запрос, которые разбор нашёл в записи."""
+    a = get_or_404(db, Analysis, aid)
+    if a.kind != "session" or not a.result_json:
+        raise HTTPException(400, "Этот разбор нельзя перенести в карточку")
+    form = await request.form()
+    chosen = set(form.getlist("take"))
+    card = json.loads(a.result_json).get("client_card") or {}
+    c = a.client
+    when = a.session.session_date if a.session else date.today()
+    if "context" in chosen and card.get("context"):
+        c.context = card["context"]
+    if "request" in chosen and card.get("request_words"):
+        db.add(Goal(client_id=c.id, who="client", words=card["request_words"],
+                    process=card.get("request_process", ""), created_on=when,
+                    note="Из разбора записи сессии"))
+        log_event(db, c, "goal", f"Запрос из записи: «{card['request_words']}»", when)
+    db.commit()
+    return back(f"/clients/{c.id}")
 
 
 # --- Хронология и выгрузка --------------------------------------------------
@@ -645,3 +668,58 @@ def client_print(cid: int, request: Request, date_from: str = "", date_to: str =
     sessions = [x for x in c.sessions if (not d1 or x.session_date >= d1) and (not d2 or x.session_date <= d2)]
     return render(request, "client_print.html", client=c, sessions=sessions, d1=d1, d2=d2,
                   transcripts=bool(transcripts), timeline=build_timeline(c), today=date.today())
+
+
+@router.get("/sessions/{sid}/print")
+def session_print(sid: int, request: Request, db: DB = Depends(get_db)):
+    """Одна сессия для печати или PDF."""
+    ses = get_or_404(db, Session, sid)
+    return render(request, "session_print.html", s=ses, client=ses.client, today=date.today())
+
+
+# --- Подготовка к супервизии ----------------------------------------------
+
+SUPERVISION_KEY = "last_supervision"
+SUPERVISION_FIELDS = ("supervision_question", "do_differently", "reflection",
+                      "pro_alliance", "pro_growth", "pro_recommendations", "open_questions")
+
+
+def _last_supervision(db: DB) -> date | None:
+    row = db.get(AppSetting, SUPERVISION_KEY)
+    return parse_date(row.value) if row and row.value else None
+
+
+@router.get("/supervision")
+def supervision(request: Request, date_from: str = "", db: DB = Depends(get_db)):
+    """Всё, что накопилось к супервизии по всем клиентам с даты прошлой супервизии."""
+    last = _last_supervision(db)
+    d1 = parse_date(date_from) if date_from else last
+    q = select(Session).order_by(Session.session_date)
+    if d1:
+        q = q.where(Session.session_date > d1) if not date_from else q.where(Session.session_date >= d1)
+    by_client: dict[int, dict] = {}
+    for ses in db.scalars(q).all():
+        if not any(getattr(ses, k) for k in SUPERVISION_FIELDS):
+            continue
+        entry = by_client.setdefault(ses.client_id, {"client": ses.client, "sessions": [], "questions": []})
+        entry["sessions"].append(ses)
+    for entry in by_client.values():
+        dyn = db.scalars(select(Analysis).where(
+            Analysis.client_id == entry["client"].id, Analysis.kind == "dynamics",
+            Analysis.status == "done").order_by(Analysis.id.desc())).first()
+        if dyn and dyn.result_json:
+            entry["questions"] = json.loads(dyn.result_json).get("supervision_questions", [])
+    entries = sorted(by_client.values(), key=lambda e: e["client"].code)
+    return render(request, "supervision.html", entries=entries, d1=d1, last=last,
+                  fields=SUPERVISION_FIELDS, today=date.today())
+
+
+@router.post("/supervision/done")
+async def supervision_done(request: Request, db: DB = Depends(get_db)):
+    form = await request.form()
+    when = parse_date(form.get("date")) or date.today()
+    row = db.get(AppSetting, SUPERVISION_KEY) or AppSetting(key=SUPERVISION_KEY)
+    row.value = when.isoformat()
+    db.add(row)
+    db.commit()
+    return back("/supervision")

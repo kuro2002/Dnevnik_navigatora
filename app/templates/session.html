@@ -5,7 +5,8 @@
 <p><a href="/clients/{{ client.id }}?tab=sessions">← {{ client.code }}</a></p>
 <div class="row" style="justify-content:space-between">
   <h1>{{ client.code }} · сессия №{{ s.number }} · {{ s.session_date|d }}</h1>
-  <span>{{ status_pill(s.review_status) }} <span class="small muted">загружено {{ s.uploaded_at|dt }}</span></span>
+  <span>{{ status_pill(s.review_status) }} <span class="small muted">загружено {{ s.uploaded_at|dt }}</span>
+    <a class="btn ghost" href="/sessions/{{ s.id }}/print">Печать / PDF</a></span>
 </div>
 
 {% set pending = s.audio_files|selectattr('status','in',['queued','running'])|list %}
@@ -45,7 +46,7 @@
 <input type="hidden" name="_orig" value="{{ orig }}">
 <div class="cols">
 <div class="card">
-  <h2 style="margin-top:0">Запись сессии</h2>
+  <h2 style="margin-top:0">Запись сессии: про клиента</h2>
   <div class="grid">
     <div><label>Дата встречи</label><input type="date" name="session_date" value="{{ s.session_date }}" required></div>
     <div><label>Номер</label><input type="number" name="number" value="{{ s.number }}"></div>
@@ -59,6 +60,13 @@
   {% endfor %}
 </div>
 <div>
+  <div class="card">
+    <h2 style="margin-top:0">Про меня как специалиста</h2>
+    <p class="small muted">Эти поля предлагает разбор по записи, а вы проверяете и правите.</p>
+    {% for key, label in SESSION_PRO_FIELDS.items() %}
+    <label>{{ label }}</label><textarea name="{{ key }}">{{ s[key] }}</textarea>
+    {% endfor %}
+  </div>
   <div class="card">
     <h2 style="margin-top:0">Для меня</h2>
     <p class="small muted">Эти поля заполняете только вы, ИИ их не трогает.</p>
