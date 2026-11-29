@@ -29,7 +29,7 @@ class FakeLibrarian:
         if request.url.path.endswith("/content/draft"):
             return httpx.Response(200, json={
                 "title": "Дышим спокойно", "text": "Дыхание помогает [1].", "notice": "Сверьте с источниками.",
-                "sources": [{"n": 1, "claim": "c", "quote": "тревога снижалась", "pdf_page": 4,
+                "sources": [{"n": 1, "kind": "excerpt", "claim": "", "quote": "тревога снижалась", "pdf_page": 4, "pages": "4–5",
                              "source_title": "Тревога у взрослых", "authors": ["Иванова А."], "year": 2021}]})
         return httpx.Response(404, json={"detail": "нет"})
 
@@ -79,7 +79,7 @@ def test_rgsu_thread_keeps_conversation(client, lib):
 def test_content_draft_and_copywriter(client, lib):
     r = client.post("/librarian/ask", data={"mode": "content", "project_id": "7", "project_name": "РГСУ: гендер",
                                             "question": "тревога и дыхание", "fmt": "carousel", "audience": "подписчики"})
-    assert "Дыхание помогает [1]." in r.text and "Тревога у взрослых" in r.text and "с. 4" in r.text
+    assert "Дыхание помогает [1]." in r.text and "Тревога у взрослых" in r.text and "с. 4–5" in r.text and "фрагмент текста" in r.text
     draft = [c for c in lib.calls if c[1].endswith("/draft")][0][2]
     assert draft == {"topic": "тревога и дыхание", "format": "carousel", "audience": "подписчики"}
     with SessionLocal() as db:

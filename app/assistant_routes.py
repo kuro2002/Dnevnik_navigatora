@@ -56,7 +56,7 @@ def _from_librarian(db: DB, rid: int | None, role: str) -> str:
         if isinstance(src, dict):
             who = ", ".join(src.get("authors", [])[:2])
             lines.append(f"[{src.get('n')}] {who} {src.get('year') or ''} — {src.get('source_title')}, "
-                         f"с. {src.get('pdf_page')}: «{src.get('quote')}»")
+                         f"с. {src.get('pages') or src.get('pdf_page')}: «{src.get('quote')}»")
     sources = ("\n\nИсточники:\n" + "\n".join(lines)) if lines else ""
     if role == "copywriter":
         head = ("Доработай черновик: сделай живее и под мой стиль, но не добавляй фактов и не убирай "
