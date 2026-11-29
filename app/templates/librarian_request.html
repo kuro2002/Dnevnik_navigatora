@@ -19,7 +19,7 @@
     {% if x.sources %}
     <details {% if root.mode == 'content' %}open{% endif %}><summary class="small">Источники ({{ x.sources|length }})</summary>
     <ol class="small">{% for src in x.sources %}
-      {% if src is mapping %}<li value="{{ src.n }}"><b>{{ src.authors[:2]|join(', ') }}{% if src.year %} {{ src.year }}{% endif %}</b> — {{ src.source_title }}, с. {{ src.pdf_page }}<br>
+      {% if src is mapping %}<li value="{{ src.n }}"><b>{{ src.authors[:2]|join(', ') }}{% if src.year %} {{ src.year }}{% endif %}</b> — {{ src.source_title }}, с. {{ src.pages or src.pdf_page }}{% if src.kind == 'excerpt' %} <span class="pill">фрагмент текста</span>{% endif %}<br>
         <span class="muted">«{{ src.quote }}»</span></li>
       {% else %}<li>{{ src }}</li>{% endif %}
     {% endfor %}</ol></details>{% endif %}
