@@ -38,6 +38,10 @@ class Settings:
     librarian_url: str = field(default_factory=lambda: _env("LIBRARIAN_URL", ""))
     librarian_token: str = field(default_factory=lambda: _env("LIBRARIAN_TOKEN", ""))
     librarian_timeout: int = field(default_factory=lambda: int(_env("LIBRARIAN_TIMEOUT", "600")))
+    # Модель Библиотекаря в той же Ollama на ПК: Дневник заранее загружает её в видеокарту
+    librarian_model: str = field(default_factory=lambda: _env("LIBRARIAN_MODEL", "qwen35-9b:latest"))
+    # Сколько ждать загрузки модели после перерыва (Ollama выгружает её через 5 минут простоя)
+    model_load_timeout: int = field(default_factory=lambda: int(_env("MODEL_LOAD_TIMEOUT", "1200")))
 
     chunk_chars: int = field(default_factory=lambda: int(_env("CHUNK_CHARS", "24000")))
 

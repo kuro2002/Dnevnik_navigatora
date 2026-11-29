@@ -10,7 +10,7 @@
 {% for m in conv.messages %}
 <div class="card msg {{ m.author }}">
   <div class="small muted">{% if m.author == 'me' %}Вы{% else %}{{ role.name }}{% endif %} · {{ m.created_at|dt }}</div>
-  {% if m.status in ('queued', 'running') %}<p class="muted">Помощник думает… Страница обновится сама.</p>
+  {% if m.status in ('queued', 'running') %}{% set fallback = 'Помощник думает… Страница обновится сама.' %}{% include "_model_status.html" %}
   {% elif m.status == 'error' %}<div class="error">{{ m.error }}</div>
     <form method="post" action="/chat-messages/{{ m.id }}/retry"><button class="ghost">Повторить</button></form>
   {% else %}<div class="msg-text">{{ m.content }}</div>

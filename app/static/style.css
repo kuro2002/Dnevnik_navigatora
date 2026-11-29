@@ -62,3 +62,10 @@ button.big,.btn.big{padding:11px 22px;font-size:16px;font-weight:500}
 .msg.me{background:var(--accent-soft);margin-left:10%}
 .msg.assistant{margin-right:10%}
 .msg-text{white-space:pre-wrap}
+
+/* индикатор загрузки локальной модели */
+.model-status { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0; }
+.model-status.loading { color: #7a5200; }
+.spinner { flex: 0 0 14px; width: 14px; height: 14px; margin-top: 3px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

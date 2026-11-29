@@ -5,7 +5,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DB
 
-from . import assistants
+from . import assistants, model_warmup
+from .config import settings
 from .db import get_db
 from .models import ChatMessage, Client, Conversation, LibrarianRequest, Session, now
 from .routes import back, get_or_404, render, s
@@ -38,6 +39,7 @@ def assistant_new(request: Request, role: str = "supervisor", client_id: int | N
     if ses is not None:
         client_id = ses.client_id
     clients = db.scalars(select(Client).order_by(Client.code)).all()
+    model_warmup.warm_async(settings.ollama_url, settings.ollama_model)
     return render(request, "assistant_new.html", roles=assistants.ROLES, role=role,
                   clients=clients, client_id=client_id, sessions=_all_sessions(db),
                   chosen={session_id} if session_id else set(),
@@ -110,10 +112,16 @@ def _add_turn(db: DB, conv: Conversation, text: str) -> int:
 def conversation_view(cid: int, request: Request, db: DB = Depends(get_db)):
     conv = get_or_404(db, Conversation, cid)
     sessions = [x for x in (db.get(Session, i) for i in conv.session_id_list) if x is not None]
+    waiting = any(m.status in ("queued", "running") for m in conv.messages)
+    st = None
+    if conv.analyzer == "ollama":
+        if waiting:
+            st = model_warmup.ollama_status()
+        else:
+            model_warmup.warm_async(settings.ollama_url, settings.ollama_model)
     return render(request, "conversation.html", conv=conv, role=assistants.ROLES[conv.role],
                   sessions=sessions, targets=SAVE_TARGETS,
-                  analyzers=assistants.ASSISTANT_ANALYZERS,
-                  waiting=any(m.status in ("queued", "running") for m in conv.messages))
+                  analyzers=assistants.ASSISTANT_ANALYZERS, waiting=waiting, st=st)
 
 
 @router.post("/conversations/{cid}")

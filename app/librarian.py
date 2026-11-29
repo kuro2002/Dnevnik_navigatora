@@ -16,6 +16,7 @@ from datetime import timedelta
 
 import httpx
 
+from . import model_warmup
 from .config import settings
 from .db import SessionLocal
 from .models import LibrarianRequest, now
@@ -80,6 +81,10 @@ def run_request(request_id: int) -> None:
             req.status, req.error = "running", ""
             req.updated_at = now()
             db.commit()
+            # Библиотекарь ждёт модель не дольше нескольких минут; загружаем её заранее
+            model_warmup.ensure_loaded(settings.ollama_url, settings.librarian_model)
+            req.updated_at = now()
+            db.commit()
             try:
                 if req.mode == "content":
                     data = _call("POST", f"/api/projects/{req.project_id}/content/draft",
@@ -124,4 +129,4 @@ def run_request(request_id: int) -> None:
 def is_stuck(req: LibrarianRequest) -> bool:
     """Запрос «висит» дольше таймаута — например, Дневник перезапускали во время ответа."""
     return req.status in ("queued", "running") and \
-        now() - (req.updated_at or req.created_at) > timedelta(seconds=settings.librarian_timeout + 120)
+        now() - (req.updated_at or req.created_at) > timedelta(seconds=settings.librarian_timeout + settings.model_load_timeout + 120)
