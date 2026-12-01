@@ -5,7 +5,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as DB
 
-from . import librarian
+from . import librarian, model_warmup
+from .config import settings
 from .db import get_db
 from .models import CONTENT_FORMATS, LIBRARIAN_MODES, AppSetting, LibrarianRequest
 from .routes import back, get_or_404, render, s
@@ -30,6 +31,9 @@ def librarian_home(request: Request, mode: str = "rgsu", db: DB = Depends(get_db
         projects = librarian.list_projects()
     except librarian.LibrarianUnavailable as e:
         problem = str(e)
+    if projects:
+        # пока психолог пишет вопрос, модель Библиотекаря уже грузится в видеокарту
+        model_warmup.warm_async(settings.ollama_url, settings.librarian_model)
     last = db.get(AppSetting, LAST_PROJECT.format(mode=mode))
     history = db.scalars(
         select(LibrarianRequest).where(LibrarianRequest.mode == mode,
@@ -90,7 +94,7 @@ def librarian_request(rid: int, request: Request, db: DB = Depends(get_db)):
     stuck = {x.id for x in items if librarian.is_stuck(x)}
     waiting = any(x.status in ("queued", "running") and x.id not in stuck for x in items)
     return render(request, "librarian_request.html", items=items, root=items[0], stuck=stuck,
-                  waiting=waiting, modes=LIBRARIAN_MODES, formats=CONTENT_FORMATS)
+                  waiting=waiting, st=model_warmup.librarian_status() if waiting else None, modes=LIBRARIAN_MODES, formats=CONTENT_FORMATS)
 
 
 @router.post("/librarian/requests/{rid}/retry")

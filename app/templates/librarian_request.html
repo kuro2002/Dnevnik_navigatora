@@ -10,7 +10,7 @@
   <div class="small muted">Библиотекарь</div>
   {% if x.id in stuck %}<div class="error">Ответ не пришёл. Возможно, Дневник перезапускали.</div>
     <form method="post" action="/librarian/requests/{{ x.id }}/retry"><button class="ghost">Повторить</button></form>
-  {% elif x.status in ('queued', 'running') %}<p class="muted">Библиотекарь думает… Страница обновится сама.</p>
+  {% elif x.status in ('queued', 'running') %}{% set fallback = 'Библиотекарь думает… Страница обновится сама.' %}{% include "_model_status.html" %}
   {% elif x.status == 'error' %}<div class="error">{{ x.error }}</div>
     <form method="post" action="/librarian/requests/{{ x.id }}/retry"><button class="ghost">Повторить</button></form>
   {% else %}

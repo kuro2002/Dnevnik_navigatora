@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import httpx
 
+from .. import model_warmup
 from ..config import settings
 
 
@@ -52,6 +53,8 @@ class OllamaBackend(LLMBackend):
         }
         if want_json:
             body["format"] = "json"
+        # после перерыва модель выгружена: сначала загружаем её с отдельным длинным таймаутом
+        model_warmup.ensure_loaded(self.url, self.model, self.client)
         try:
             r = self.client.post(f"{self.url}/api/chat", json=body)
         except httpx.ConnectError as e:

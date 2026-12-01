@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DB
 
-from . import jobs
+from . import jobs, model_warmup
 from .analysis import pipeline
 from .config import settings
 from .db import get_db
@@ -630,7 +630,8 @@ def analysis_view(aid: int, request: Request, db: DB = Depends(get_db)):
     a = get_or_404(db, Analysis, aid)
     result = json.loads(a.result_json) if a.result_json else None
     export = claude_export(a) if a.analyzer == "claude" else None
-    return render(request, "analysis.html", a=a, result=result, export=export, error=None)
+    st = model_warmup.ollama_status() if a.analyzer == "ollama" and a.status in ("queued", "running") else None
+    return render(request, "analysis.html", a=a, result=result, export=export, error=None, st=st)
 
 
 @router.post("/analyses/{aid}/import")

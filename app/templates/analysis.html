@@ -10,7 +10,8 @@
 <p class="small muted">{{ a.model }} · версия инструкции {{ a.prompt_version or '—' }} · {{ a.created_at|dt }}</p>
 {% if a.error %}<div class="error">{{ a.error }}</div>{% endif %}
 {% if error %}<div class="error">{{ error }}</div>{% endif %}
-{% if a.status in ('queued','running') %}<div class="note">Модель работает. Обновите страницу через минуту-две.</div>{% endif %}
+{% if a.status in ('queued','running') %}<div class="note">{% set fallback = 'Модель работает. Страница обновится сама.' %}{% include "_model_status.html" %}</div>
+<script>setTimeout(function () { location.reload(); }, 8000);</script>{% endif %}
 {% if a.status == 'error' and a.analyzer != 'claude' %}<form method="post" action="/analyses/{{ a.id }}/retry"><button>Повторить</button></form>{% endif %}
 
 {% if export is not none and not result %}

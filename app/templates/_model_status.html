@@ -1,0 +1,10 @@
+{# Индикатор состояния локальной модели. st: {state, minutes} или none #}
+{% if st and st.state == 'loading' %}
+<p class="model-status loading"><span class="spinner"></span>Модель загружается в видеокарту после перерыва. Обычно это занимает до 8–10 минут{% if st.minutes %}, прошло {{ st.minutes }} мин{% endif %}. Потом начнётся ответ. Страницу можно закрыть, результат сохранится.</p>
+{% elif st and st.state == 'cold' %}
+<p class="model-status loading"><span class="spinner"></span>Модель сейчас не загружена. Сначала она загрузится в видеокарту, это несколько минут, потом начнётся ответ.</p>
+{% elif st and st.state == 'ready' %}
+<p class="model-status"><span class="spinner"></span>Модель загружена и готовит ответ…</p>
+{% else %}
+<p class="muted">{{ fallback }}</p>
+{% endif %}
